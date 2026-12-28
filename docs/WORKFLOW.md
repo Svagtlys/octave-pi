@@ -64,10 +64,13 @@ clean review.
 - Checklist item closed ⇒ checkbox flipped ⇒ commit message cites it.
   That triple is the audit trail; no PR needed for traceability.
 
-## Open drain (one-time, then the issue system retires)
+## Drain (done 2027-01-08)
 
-- ~25 open legacy issues (#50–#59 view items, #119 mobile shell, #158,
-  #195, …) → already mirrored into `docs/uiux-to-do.md` §10; close them
-  with a pointer comment once triaged.
-- Delete `.github/workflows/auto-unblock.yml` + `project-automation.yml`
-  once no issues remain in the ready-for-agent loop.
+- Legacy UI issues #50–#55, #59, #119, #158, #195 closed with pointer
+  comments into `docs/uiux-to-do.md` §10 (migrated) or the superseded list.
+- `.github/workflows/auto-unblock.yml` + `project-automation.yml` deleted —
+  the ready-for-agent issue loop is retired; `ci.yml` + `publish.yml` remain.
+- Remaining open non-UI issues (auth #126–#129, agent #87/#109–#111/#149,
+  context #33/#38–#42/#86, mcp #83, api #157, db #163) still need a
+  per-track triage pass before the issue system is fully empty — not yet
+  migrated.
