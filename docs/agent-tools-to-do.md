@@ -46,7 +46,7 @@ counter) stays in `uiux-to-do.md` §7. The agent-side half lives here:
       (no A→B→A→B loops); a sleeping target gets woken headlessly (reuse the
       C2 runner's spawn-and-settle machinery).
 
-## 2. Agent editing tools (master: TODO.md §I; direction 2026-12-28)
+## 2. Agent editing tools (master: TODO.md §I — owner-scope, self-edit warning, tag registry; direction 2026-12-28)
 
 Master defines the guardrail posture: `get(agent)` free,
 `patch(agent, field, value)` PROPOSED-only (diff-card UX half is uiux §5.2).
@@ -137,6 +137,8 @@ see tools their tags allow. Build on pi's native surface (§0), not a proxy.
   permission + per-session privacy gate.
 - **uiux §5.1** — LLM settings tool: the *tool* half (allowlisted surface,
   no secrets) lands here conceptually; the review card is uiux §5.3.
+- **uiux §6** — "Artifacts & drawing staircase": the UX side of our
+  §5 (artifacts) and §6 (display pane).
 
 ## Suggested order
 
