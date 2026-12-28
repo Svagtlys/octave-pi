@@ -372,18 +372,56 @@
   font-size: 0.72rem;
 }
 
-/* ---- mobile: header actions wrap; nothing runs off the phone edge ---- */
+/* ---- mobile (uiux §1.2): header collapses to title + ⋯; the inline
+     controls move into the "This page" sheet. Nothing runs off-edge. ---- */
+.moreBtn {
+  display: none; /* desktop keeps the inline controls */
+}
+
 @media (max-width: 640px) {
   .chatColumn { padding: 0 12px; }
   .titleRow { flex-wrap: wrap; row-gap: 8px; }
-  /* persona picker drops to its own full-width line instead of overflowing */
-  .agentPicker {
-    flex: 1 1 100%;
-    min-width: 0;
-    max-width: none;
-    margin-left: 0;
-    order: 5;
+  .inlineCtl { display: none; }
+  .moreBtn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--color-border);
+    background: transparent;
+    font-weight: 600;
+    color: var(--color-text-dim);
+    padding: 6px 10px;
+    border-radius: 3px;
+    cursor: pointer;
+    white-space: nowrap;
   }
-  .agentPicker select { width: 100%; }
-  .pinBtn { padding: 6px 8px; font-size: 0.68rem; }
+  .moreBtn:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+}
+
+/* "This page" sheet — one home for the header controls on small screens */
+.pageSheet {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pageSheetRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pageSheetLabel {
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+}
+
+.pageSheetRow select {
+  min-width: 150px;
+  max-width: 240px;
 }

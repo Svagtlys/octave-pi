@@ -22,20 +22,29 @@
 - Voice: STT input (🎙 → editable text) and TTS read-aloud core
   (per-message 🔊, auto-read Off/last, voice picker).
 - LLM agent creation direct-create v1 (owner-gated recall-channel tools).
+- §1.1 page soft-delete + undo — verified already in tree on develop
+  (tombstone `deleted_at`, `purge_deleted` sweep, `POST /restore` endpoint,
+  owner-only + live-session 409, frontend undo snackbar). No new work.
+- §1.2 "This page" sheet — header collapses to title + ⋯ at ≤640 px; one
+  sheet hosts pin / style / persona / focus (feature/chat-settings-modal,
+  5 component tests).
 
 ## 1. Mobile UX (top priority)
 
-- [ ] **1.1 Page-delete rework** — current inline "delete …? / keep" row is
+- [x] **1.1 Page-delete rework** — verified already shipped on develop:
       cramped + unintuitive on mobile; redesign *across* surfaces (ToC +
       chat), not a spot-fix (TODO §G). Decision recorded: **soft-delete
       first** (`status='deleted'` + purge sweep) so the ~8 s undo snackbar
       is honest, hard purge later. Verify FK cascade (margin notes, pins →
       ribbon drop, stickies) and add tests: owner-only, hidden from
-      list/endpoints, undo restores within window.
-- [ ] **1.2 "This chat" settings modal** — consolidate the crowded chat
+      list/endpoints, undo restores within window. **DONE** — tombstone +
+      purge sweep + restore endpoint + undo snackbar all in tree; see §0.
+- [x] **1.2 "This chat" settings modal** — consolidated the crowded chat
       header (persona / style / pin, arguably focus-mode) behind one gear/⋯
       on small screens; persona must never overflow; focus affordance needs
-      a home that doesn't fight the composer.
+      a home that doesn't fight the composer. **DONE (feature/chat-settings-modal):**
+      ≤640 px → title + ⋯ only; the "This page" sheet holds pin, style,
+      persona and focus mode; desktop keeps the inline controls.
 - [ ] **1.3 Verify stopgaps on a real phone** — (a) header persona wraps
       cleanly, (b) focus chip clears Send even while the composer grows.
       If (b) fails, 1.2 is the fix, not another raise/wrap patch.
@@ -182,8 +191,9 @@ Closed as superseded (no checklist line needed):
 
 ## Suggested order (mobile-first)
 
-1. **§1 mobile** — 1.1 (soft-delete + undo), 1.2/1.3 (header/modal, phone
-   verify), 1.4 (live guard), 1.5 (touch affordances), 1.6 (image history).
+1. **§1 mobile** — 1.1 ✅ + 1.2 ✅ (both done this pass); next: 1.3 (phone
+   verify of header/focus stopgaps), 1.4 (live guard UX), 1.5 (touch
+   affordances), 1.6 (image history).
 2. **§9 dark-mode follow-ups** (small, closes the Dec-24 work).
 3. **§10.6 tool-card bug** + **§10.5 transcript API events** (small,
    unblock §3.2).

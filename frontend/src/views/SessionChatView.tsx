@@ -33,7 +33,7 @@ import { fetchNotebooks } from '../lib/api/notebooks';
 import { listAgents, type AgentDefinition } from '../lib/api/agents';
 import { setSessionAgent } from '../lib/api/sessions';
 import { PINNED_EVENT } from '../components/layout/RibbonRail';
-import { Button, Select } from '../components/ui';
+import { Button, Modal, Select } from '../components/ui';
 import { useAuth } from '../lib/auth/useAuth';
 import { fetchDevices, type Device } from '../lib/api/devices';
 import { setSessionRuntimeHost, setSessionPinned } from '../lib/api/sessions';
@@ -878,6 +878,9 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
 
   const [pinBusy, setPinBusy] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  // "This page" sheet — the mobile home for pin / style / persona / focus
+  // (uiux §1.2): on narrow screens the header collapses to title + ⋯.
+  const [pageMenuOpen, setPageMenuOpen] = useState(false);
   // Page agent picker: the list is tiny & static-per-session; the choice
   // lands on next spawn (pi bakes the prompt at launch, documented).
   const [agents, setAgents] = useState<AgentDefinition[]>([]);
@@ -905,6 +908,26 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
       .catch(() => undefined)
       .finally(() => setPinBusy(false));
   }, [summary, pinBusy, conversations]);
+
+  // Shared by the inline header picker (desktop) and the "This page" sheet
+  // (mobile): same optimistic semantics either way.
+  const handleAgentChange = useCallback(
+    (v: string) => {
+      // Optimistic: the header flips instantly (the cached summary can't
+      // know yet), the refresh reconciles, a failed PUT walks it back.
+      const previous = agentValue;
+      setAgentOverride(v);
+      void setSessionAgent(sessionId, v || null)
+        .then(() => conversations.refresh())
+        .catch(() => setAgentOverride(previous));
+    },
+    [agentValue, sessionId, conversations],
+  );
+
+  const agentOptions = [
+    { value: '', label: 'Default persona' },
+    ...agents.map((a) => ({ value: a.id, label: a.name })),
+  ];
 
   // "Runs on" picker: where THIS chat's pi executes. Only meaningful
   // while the chat is unused (its transcript lives on the chosen
@@ -984,7 +1007,7 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
             )}
             <button
               type="button"
-              className={`${styles.pinBtn} ${summary?.pinned ? styles.pinBtnOn : ''}`}
+              className={`${styles.pinBtn} ${styles.inlineCtl} ${summary?.pinned ? styles.pinBtnOn : ''}`}
               aria-pressed={Boolean(summary?.pinned)}
               disabled={pinBusy || !summary}
               onClick={handlePinToggle}
@@ -994,7 +1017,7 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
             </button>
             <button
               type="button"
-              className={styles.pinBtn}
+              className={`${styles.pinBtn} ${styles.inlineCtl}`}
               disabled={!summary}
               onClick={() => setStyleOpen(true)}
               title="How I should ask and explain on this page"
@@ -1004,28 +1027,27 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
             </button>
             {agents.length > 0 && (
               <span
-                className={styles.agentPicker}
+                className={`${styles.agentPicker} ${styles.inlineCtl}`}
                 title="Which agent works this page — takes effect on the next run"
               >
               <Select
-                options={[
-                  { value: '', label: 'Default persona' },
-                  ...agents.map((a) => ({ value: a.id, label: a.name })),
-                ]}
+                options={agentOptions}
                 value={agentValue}
-                onValueChange={(v) => {
-                  // Optimistic: the header flips instantly (the cached
-                  // summary can't know yet), the refresh reconciles, and
-                  // a failed PUT walks the choice back.
-                  const previous = agentValue;
-                  setAgentOverride(v);
-                  void setSessionAgent(sessionId, v || null)
-                    .then(() => conversations.refresh())
-                    .catch(() => setAgentOverride(previous));
-                }}
+                onValueChange={handleAgentChange}
               />
               </span>
             )}
+            {/* Mobile home for the header controls (uiux §1.2): hidden at
+                desktop widths by CSS, shown ≤640px in place of inlineCtl. */}
+            <button
+              type="button"
+              className={styles.moreBtn}
+              aria-label="This page settings"
+              title="Pin, style, persona, focus"
+              onClick={() => setPageMenuOpen(true)}
+            >
+              <span aria-hidden>⋯</span>
+            </button>
           </div>
         </header>
         {state === 'loading' && (
@@ -1255,6 +1277,66 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
           onOpenChange={setStyleOpen}
         />
       )}
+      {/* "This page" sheet (uiux §1.2): one home for the header controls on
+          small screens — pin, style, persona, focus. Radix portal, so it
+          renders fine in jsdom tests too. */}
+      <Modal
+        open={pageMenuOpen}
+        onOpenChange={setPageMenuOpen}
+        title="This page"
+        description="Applies to this page only — a persona change takes effect on its next run."
+      >
+        <div className={styles.pageSheet}>
+          <div className={styles.pageSheetRow}>
+            <span className={styles.pageSheetLabel}>Pin</span>
+            <Button
+              variant={summary?.pinned ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={Boolean(summary?.pinned)}
+              disabled={pinBusy || !summary}
+              onClick={handlePinToggle}
+            >
+              {summary?.pinned ? 'Pinned' : 'Pin page'}
+            </Button>
+          </div>
+          <div className={styles.pageSheetRow}>
+            <span className={styles.pageSheetLabel}>Style</span>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!summary}
+              onClick={() => {
+                setPageMenuOpen(false);
+                setStyleOpen(true);
+              }}
+            >
+              Edit style…
+            </Button>
+          </div>
+          <div className={styles.pageSheetRow}>
+            <label className={styles.pageSheetLabel} htmlFor="page-persona-select">
+              Persona
+            </label>
+            <Select
+              id="page-persona-select"
+              options={agentOptions}
+              value={agentValue}
+              onValueChange={handleAgentChange}
+            />
+          </div>
+          <div className={styles.pageSheetRow}>
+            <span className={styles.pageSheetLabel}>Focus mode</span>
+            <Button
+              variant={chrome.focus ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={chrome.focus}
+              onClick={() => chrome.setFocus(!chrome.focus)}
+            >
+              {chrome.focus ? 'On — Esc to leave' : 'Off'}
+            </Button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
