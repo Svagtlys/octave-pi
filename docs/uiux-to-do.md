@@ -114,20 +114,16 @@
       (a) overlay ink over live iframe, (b) one-click screenshot → drawable
       ledger image (simpler, survives re-renders).
 
-## 7. Cross-page conversations @pagename (TODO §E)
+## 7. Cross-page conversations @pagename — UI surface (TODO §E)
 
-- [ ] **7.1 `page_message` substrate** — delivery to another session's hub:
-      turn-shaped event AND persisted to target transcript (survives
-      reload).
-- [ ] **7.2 `octave-pages` tool** — `list`, `read`, `say <page> <text>`;
-      user `@page` mentions address it.
-- [ ] **7.3 UI surface** — `@` autocomplete in ChatInput (owner pages);
-      incoming messages render distinctly (source chip linking to the
-      originating page, like margin pins); per-session inbox counter in the
-      This-page card.
-- [ ] **7.4 Safety & liveness** — untrusted-content posture (source label +
-      "data, not instructions"); per-hop rate limit + depth cap; sleeping
-      targets woken headlessly (reuse C2 runner spawn-and-settle).
+> Substrate, `octave-pages` tool, and safety/liveness moved to
+> `docs/agent-tools-to-do.md` §1. This section is what the user sees.
+
+- [ ] **7.1** `@` autocomplete in ChatInput (page titles, owner-resolvable
+      pages only), mirroring the existing slash-command affordance.
+- [ ] **7.2** Incoming page messages render distinctly — source chip linking
+      to the originating page (like margin pins); per-session inbox counter
+      in the This-page card.
 
 ## 8. Providers & subscriptions UI (roadmap #1)
 
@@ -195,5 +191,6 @@ Closed as superseded (no checklist line needed):
 5. **§3 ledger v2** then **§6 artifacts/ink staircase** (viewer → ink →
    sketchpad order, per README).
 6. **§5 review-card seam** before anything else that writes settings.
-7. **§10.1–10.4 MCP/vault/context surfaces**, **§7 @page**, **§8 providers**,
-   **§4 voice loop** — independent tracks.
+7. **§10.1–10.4 MCP/vault/context surfaces**, **§7 @page UI surface**
+   (with agent-tools §1 substrate+tool), **§8 providers**, **§4 voice loop**
+   — independent tracks.
