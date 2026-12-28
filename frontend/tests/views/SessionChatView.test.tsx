@@ -9,7 +9,10 @@ import {
   type SocketFrame,
   type SocketStatus,
 } from '../../src/lib/api/useSessionSocket';
-import { fetchLatestMessages, fetchOlderMessages } from '../../src/lib/api/sessions';
+import { fetchLatestMessages, fetchOlderMessages, fetchSessions } from '../../src/lib/api/sessions';
+import { listAgents, type AgentDefinition } from '../../src/lib/api/agents';
+import { setSessionAgent, setSessionPinned } from '../../src/lib/api/sessions';
+import { ShellChromeProvider } from '../../src/components/layout/ShellChrome';
 import { ApiError } from '../../src/lib/api/client';
 
 vi.mock('../../src/lib/api/sessions', () => ({
@@ -22,7 +25,25 @@ vi.mock('../../src/lib/api/sessions', () => ({
   deleteSession: vi.fn(),
   callSessionTool: vi.fn(),
   setSessionRuntimeHost: vi.fn().mockResolvedValue(undefined),
+  updateSession: vi.fn().mockResolvedValue(undefined),
+  setSessionAgent: vi.fn().mockResolvedValue(undefined),
+  setSessionPinned: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock('../../src/lib/api/agents', () => ({
+  listAgents: vi.fn().mockResolvedValue([]),
+}));
+
+// CollabStyleModal (mounted once a summary exists) loads on open; keep its
+// real COLLAB_AREAS/COLLAB_LEVELS constants, stub only the network calls.
+vi.mock('../../src/lib/api/profiles', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/lib/api/profiles')>();
+  return {
+    ...actual,
+    fetchCollabProfile: vi.fn().mockResolvedValue(null),
+    putCollabProfile: vi.fn().mockResolvedValue(null),
+  };
+});
 
 vi.mock('../../src/lib/api/devices', () => ({
   fetchDevices: vi.fn().mockResolvedValue([]),
@@ -216,6 +237,88 @@ describe('SessionChatView', () => {
     expect(await screen.findByText('Different session')).toBeDefined();
     expect(screen.queryByText('Hello there')).toBeNull();
     expect(fetchLatestMessages).toHaveBeenLastCalledWith('s_2');
+  });
+});
+
+describe('This page sheet (uiux §1.2)', () => {
+  const summary = {
+    id: 's_1',
+    title: 'Test page',
+    created_at: '2026-12-01T10:00:00Z',
+    last_activity: '2026-12-01T10:00:00Z',
+    last_message: null,
+    pinned: false,
+  };
+
+  function renderPage() {
+    return render(
+      <ShellChromeProvider>
+        <SessionChatView sessionId="s_1" />
+      </ShellChromeProvider>,
+    );
+  }
+
+  async function openSheet() {
+    fireEvent.click(screen.getByRole('button', { name: 'This page settings' }));
+    return screen.findByRole('dialog', { name: 'This page' });
+  }
+
+  beforeEach(() => {
+    vi.mocked(fetchLatestMessages).mockResolvedValue(latestPage);
+    vi.mocked(fetchSessions).mockResolvedValue({ items: [summary], total: 1, limit: 50, offset: 0 });
+    vi.mocked(listAgents).mockResolvedValue([{ id: 'a_1', name: 'Scout' } as AgentDefinition]);
+    vi.mocked(setSessionAgent).mockReset().mockResolvedValue(undefined);
+    vi.mocked(setSessionPinned).mockReset().mockResolvedValue(undefined);
+  });
+
+  it('collapses the header into one ⋯ that opens a sheet with all four rows', async () => {
+    renderPage();
+    await screen.findByText('Hello there');
+
+    await openSheet();
+    // Every header control has a home in the sheet.
+    expect(screen.getByRole('button', { name: 'Pin page' })).toBeDefined();
+    expect(screen.getByRole('button', { name: /edit style/i })).toBeDefined();
+    expect(screen.getByLabelText('Persona')).toBeDefined();
+    expect(screen.getByText('Focus mode')).toBeDefined();
+  });
+
+  it('toggles the pin from the sheet', async () => {
+    renderPage();
+    await screen.findByText('Hello there');
+    await openSheet();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pin page' }));
+    await waitFor(() => expect(setSessionPinned).toHaveBeenCalledWith('s_1', true));
+  });
+
+  it('changes the persona from the sheet', async () => {
+    renderPage();
+    await screen.findByText('Hello there');
+    await openSheet();
+
+    fireEvent.change(screen.getByLabelText('Persona'), { target: { value: 'a_1' } });
+    await waitFor(() => expect(setSessionAgent).toHaveBeenCalledWith('s_1', 'a_1'));
+  });
+
+  it('toggles focus mode from the sheet (user always wins)', async () => {
+    renderPage();
+    await screen.findByText('Hello there');
+    await openSheet();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Off' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /on — esc to leave/i })).toBeDefined(),
+    );
+  });
+
+  it('jumps from the sheet into the style editor', async () => {
+    renderPage();
+    await screen.findByText('Hello there');
+    await openSheet();
+
+    fireEvent.click(screen.getByRole('button', { name: /edit style/i }));
+    expect(await screen.findByRole('dialog', { name: 'Working style' })).toBeDefined();
   });
 });
 

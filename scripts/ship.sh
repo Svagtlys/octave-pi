@@ -31,8 +31,8 @@ if [[ -n "$DIRTY" ]]; then
   exit 1
 fi
 
-step "backend: uv run pytest tests/ (quiet)"
-if (cd backend && uv run pytest tests/ -q --maxfail=20); then
+step "backend: uv sync --extra dev + pytest tests/ (quiet)"
+if (cd backend && uv sync --extra dev --quiet && uv run pytest tests/ -q --maxfail=20); then
   ok "backend tests green"
 else
   FAILURES+=("backend tests")
