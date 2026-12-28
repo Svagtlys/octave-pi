@@ -1,14 +1,36 @@
-# Octave Pi — Agent Tools To-Do (created 2027-01-08)
+# Octave Pi — Agent Tools To-Do (merged 2026-12-28)
 
-> The agent-capability view of `docs/TODO.md` (master): tools the model can
+> The agent-capability view of `docs/TODO.md` (master) **plus** Momo's
+> 2026-12-28 direction backlog (formerly `docs/agent-capability-to-do.md`,
+> merged in here so there is one agent-tools file). Tools the model can
 > call, their guardrails, and the substrate behind them. UI rendering of
-> tool results lives in `docs/uiux-to-do.md`. No new work is invented here —
-> every item cites its master section.
+> tool results lives in `docs/uiux-to-do.md`. Master-section items cite
+> their section; direction items cite the 2026-12-28 ask. No new work is
+> invented here.
+> Process: one checkbox per branch (`docs/WORKFLOW.md`); owner-gating is a
+> hard requirement on every write/delete item below — mandatory spot-check.
+
+## 0. Recently shipped (context, not to-do)
+
+- LLM agent creation v1: `list_agents`, `list_model_tags`, `create_agent`
+  owner-gated on the recall channel (`feature/llm-create-agent`).
+- MCP server config persistence: settings store + `/api/mcp-servers`,
+  rendered into the pi home `mcp.json` (#144).
+- Device recall channel: pairing → bundle → `octave-recall-bridge.js`
+  stdio MCP server → `POST /api/devices/recall`.
+- pi native MCP surface (verified in pi-mcp/pi-coding-agent dist):
+  per-server `exposure`, per-tool `toolExposure`
+  (`direct|codemode|deferred|hidden`), server entry key = model-facing
+  namespace (with aliases), extension re-registration of tools,
+  `prepareLoadout` hook. §4 builds on this.
+- Canonical repo moved to `Svagtlys/octave-pi`; `develop` is the
+  integration point and current; prod deploys rsync from the dev box
+  (2026-12-28).
 
 ## 1. Cross-page conversations @pagename (master: TODO.md §E)
 
 The user-facing half (autocomplete, incoming-message rendering, inbox
-counter) stays in `uiux-to-do.md` §7. The agent-side half moved here:
+counter) stays in `uiux-to-do.md` §7. The agent-side half lives here:
 
 - [ ] **1.1 `page_message` substrate** — delivery to another session's hub:
       a turn-shaped event AND persisted to the target's transcript (must
@@ -24,13 +46,103 @@ counter) stays in `uiux-to-do.md` §7. The agent-side half moved here:
       (no A→B→A→B loops); a sleeping target gets woken headlessly (reuse the
       C2 runner's spawn-and-settle machinery).
 
-## Related agent-side work (tracked in master TODO.md, not duplicated here)
+## 2. Agent editing tools (master: TODO.md §I — owner-scope, self-edit warning, tag registry; direction 2026-12-28)
+
+Master defines the guardrail posture: `get(agent)` free,
+`patch(agent, field, value)` PROPOSED-only (diff-card UX half is uiux §5.2).
+The concrete tool surface from the 2026-12-28 ask:
+
+- [ ] **2.1 `update_agent`** — rename a field set: `prompt`, `model_tags`.
+      Upsert under the existing name (never changes identity); rejects
+      unknown tags with the valid list in the error. Owner-gated.
+- [ ] **2.2 `delete_agent`** — with confirm round-trip before the write.
+      Error when the agent doesn't exist; no cascade surprises (check what
+      references AgentDefinition: assignments, sessions).
+- Acceptance: parity with REST agent routes; tests for non-owner blocked,
+  bad tag rejected, timestamps preserved on update.
+
+## 3. Skill CRUD (direction 2026-12-28)
+
+- [ ] **3.1 `list_skills` / `get_skill`** — name + description summary, then
+      full body.
+- [ ] **3.2 `save_skill(name, description, body)`** — SKILL.md-style
+      content; upsert under name; renders into the pi home skills dir like
+      `render_skill_file` does today (same path, so no new render code).
+- [ ] **3.3 `delete_skill`** — confirm round-trip.
+- Acceptance: saved skill appears in a fresh pi session's available-skills
+  list; agent assignment by tags still works after save.
+
+## 4. Tool naming & per-agent access: aliases + tags (direction 2026-12-28)
+
+Goal: `mcpjungle_trilium_get_note_content` → short alias, and agents only
+see tools their tags allow. Build on pi's native surface (§0), not a proxy.
+
+- [ ] **4.1 Policy store** — table `tool_policy {server, tool, alias?,
+      tags[], exposure?}` + owner-gated REST CRUD (`/api/mcp-tools/policies`).
+      Mirrors how pi persists per-tool `toolExposure` in `mcp.json`.
+- [ ] **4.2 Render** — `pihome.py` emits native `toolExposure` plus app-level
+      `toolAliases` / `toolTags` into each `mcp.json` entry (pi's trust
+      boundary keeps unknown app fields; verified in config-schema docs).
+- [ ] **4.3 Enforce** — rendered extension `octave-tool-policy.ts`: after MCP
+      connect, re-register aliased tools under the short name (hide original,
+      same pattern pi's own mcp extension uses for demoted tools); filter the
+      per-session loadout by tag intersection with the session agent's tags
+      (agent identity + tags rendered into the home at spawn). Default:
+      untagged tools visible to all agents; strict mode opt-in later.
+- [ ] **4.4 Agent-side tools** — `list_tool_policies`,
+      `set_tool_policy(server, tool, {alias?, tags?, exposure?})`,
+      `clear_tool_policy(...)`, owner-gated; note that changes apply at next
+      session spawn (bundle re-render), not mid-session.
+- [ ] **4.5 Optional** — default large gateway servers to `deferred` +
+      `tool_search` so big tool surfaces stay callable without being declared.
+- Acceptance: transcript shows the alias; tagged agent cannot call a
+  disallowed tool (call fails with a clear error); non-owner blocked;
+  gate + fresh-context review.
+
+## 5. Artifacts (new object, CRUD) (direction 2026-12-28)
+
+- [ ] **5.1 Model** — `Artifact {id, user_id, title, html_body, visibility
+      ('private'|'unlisted'), created_at, updated_at}` + migration.
+- [ ] **5.2 REST** — `GET/POST /api/artifacts`, `GET/PUT/DELETE
+      /api/artifacts/{id}`; owner-gated; size cap on `html_body` (~1 MiB);
+      tests incl. FK cascade and non-owner 403/404 (match vault behavior).
+- [ ] **5.3 Agent tools** — `create_artifact(title, html)`, `get_artifact`,
+      `update_artifact`, `delete_artifact` (+confirm), via recall channel.
+- Acceptance: full CRUD round-trip in tests; a created artifact is fetchable
+  by id and shows in the UI list once §6 lands.
+
+## 6. Artifact display (chat → artifact pane) (direction 2026-12-28)
+
+- [ ] **6.1 `show_artifact(artifact_id, mode)`** — event to frontend: chat
+      pane replaced by sandboxed iframe (`sandbox="allow-scripts"`, no
+      storage unless needed); collapsible mini-chat rail stays for
+      follow-up/debug.
+- [ ] **6.2 Restore + deep link** — back affordance returns to the session;
+      `/artifact/{id}` opens it standalone (unlisted visibility gates this).
+- Acceptance: E2E leg runs (sessions + storage touched); script-heavy
+  artifact stays sandboxed (no localStorage/cookies leakage); mobile-first
+  layout per uiux doc conventions.
+
+## 7. Platform hygiene (direction 2026-12-28)
+
+- [ ] **7.1 Generalize device dispatcher** — `POST /api/devices/recall` →
+      `POST /api/devices/tool` with an explicit tool allowlist (recall +
+      agent + skill + tool-policy + artifact tools); keep `/recall` as a
+      thin alias one release for the bridge's current code.
+
+## Related agent-side work (tracked in master TODO.md / uiux, not duplicated here)
 
 - **TODO.md §H** — photo metadata for agents: EXIF extraction on attach +
   compact `[photo: …]` metadata line wired into delivery; geolocation
   permission + per-session privacy gate.
-- **TODO.md §I** — agent-edit tool surface: `get(agent)` free,
-  `patch(agent, field, value)` PROPOSED-only, guardrails (owner-scope,
-  self-edit warning, tag registry). The diff-card UX half is uiux §5.2.
 - **uiux §5.1** — LLM settings tool: the *tool* half (allowlisted surface,
   no secrets) lands here conceptually; the review card is uiux §5.3.
+- **uiux §6** — "Artifacts & drawing staircase": the UX side of our
+  §5 (artifacts) and §6 (display pane).
+
+## Suggested order
+
+2 → 3 → 4 → 5 → 6, with 7.1 folded into whichever branch first adds a second
+device-channel tool family. §1 is independent (waits on the C2 runner
+settle machinery) and can slot in whenever. §4 splits into sub-branches per
+checkbox (store, render, enforce, tools) — it's the biggest piece.
