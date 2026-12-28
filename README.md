@@ -66,7 +66,7 @@ decision and reversal map in [`docs/adr/`](docs/adr/).
 ## Roadmap
 
 Octave is pre-1.0. Progress is tracked in [`docs/TODO.md`](docs/TODO.md)
-and [GitHub issues](https://github.com/Svagtlys/Octave/issues). Current
+and [GitHub issues](https://github.com/Svagtlys/octave-pi/issues). Current
 state (branch `pi-runtime`):
 
 **Done**
