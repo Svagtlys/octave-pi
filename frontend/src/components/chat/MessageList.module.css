@@ -260,3 +260,17 @@
   padding: 1px 8px;
   white-space: nowrap;
 }
+
+/* Mobile (Momo 2026-12-29): the message text sits too far right — the
+   34px avatar column + row padding eat ~60px on a phone. The author name
+   and role badge already say who spoke, so drop the decorative avatar and
+   zero the side padding to pull text to the edge. */
+@media (max-width: 640px) {
+  .row {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  .avatar {
+    display: none;
+  }
+}
