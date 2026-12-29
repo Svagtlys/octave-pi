@@ -122,8 +122,10 @@ function Desk({ children }: { children?: ReactNode }) {
           <button
             type="button"
             className={styles.edgeTabMargin}
-            aria-label="Open margin"
-            onClick={() => setMarginOpen(true)}
+            aria-label={marginOpen ? 'Close margin' : 'Open margin'}
+            aria-expanded={marginOpen}
+            title={marginOpen ? 'Close the margin drawer' : 'Open the margin drawer'}
+            onClick={() => setMarginOpen(!marginOpen)}
             tabIndex={focus || wide ? -1 : undefined}
           >
             <PencilIcon /> margin
@@ -161,8 +163,10 @@ function Desk({ children }: { children?: ReactNode }) {
           <button
             type="button"
             className={styles.edgeTabDock}
-            aria-label="Open page context"
-            onClick={() => setDockOpen(true)}
+            aria-label={dockOpen ? 'Close page context' : 'Open page context'}
+            aria-expanded={dockOpen}
+            title={dockOpen ? 'Close the page-context drawer' : 'Open the page-context drawer'}
+            onClick={() => setDockOpen(!dockOpen)}
             tabIndex={focus ? -1 : undefined}
           >
             <DotsIcon /> page

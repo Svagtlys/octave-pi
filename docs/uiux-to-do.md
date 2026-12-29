@@ -57,12 +57,14 @@
       in the session file but ingest replays text only, so reopened pages
       show no thumbnails (TODO §Chat #2). Thread image blocks through
       `pi_bridge/ingest` + the transcript endpoint (or per-message image URL).
-- [x] **1.7 Pinned drawer dismiss** — on mobile the side pullouts (page-context
-      dock + margin notes) must keep their dismiss reachable while the panel
-      content scrolls; scrolling the side bit used to hide it (reported on
-      the phone). **DONE (ui/drawer-dismiss-pinned):** both panels are now
-      pinned header (+ jot composer in the margin) around a `.body`
-      scroll region — the ✕ survives any scroll depth; 4 component tests.
+- [x] **1.7 Drawer dismiss via the side pull-out** — on mobile the side
+      pullouts (page-context dock + margin notes) must keep their dismiss
+      reachable; the ✕ inside the panel header was not enough — the *edge
+      pull-out itself* should stay visible and double as the toggle
+      (reported on the phone, twice). **DONE:** the "margin" / "page" edge
+      tabs now render above the open drawer (z 70 > panel z 60) and toggle
+      it open↔closed with an Open/Close label; pinned header + ✕ kept as a
+      secondary affordance. 2 AppShell toggle tests.
 - [x] **1.8 Re-open at newest + “↑ top” button** — re-opening a tab (phone,
       bfcache, SPA remount) used to land wherever the browser left the
       scroller; it should open on the newest message, and there should be a

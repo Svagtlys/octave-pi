@@ -131,7 +131,9 @@
   position: fixed;
   top: 46%;
   left: 0;
-  z-index: 55;
+  /* Above the drawer panels (z 60): the pull-out stays visible and
+     tappable while its own drawer is open — it doubles as the dismiss. */
+  z-index: 70;
   border: 1px solid var(--color-border);
   background: var(--color-panel);
   color: var(--color-text-dim);
@@ -156,7 +158,8 @@
   position: fixed;
   right: 0;
   top: 38%;
-  z-index: 55;
+  /* Above the drawer panels (z 60): see .edgeTabMargin. */
+  z-index: 70;
   border: 1px solid var(--color-border);
   background: var(--color-panel);
   color: var(--color-text-dim);
