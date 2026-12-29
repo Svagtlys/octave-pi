@@ -535,6 +535,13 @@ place — "this photo is from 3 days ago, taken in Berlin, you're in Munich now"
 
 ### I. Agents may edit agent details — on user command only (added 2026-12-22, user request)
 
+> **Status (2026-12-29):** interim tool surface shipped per
+> agent-tools-to-do.md §2.1/§2.2 — `update_agent` / `delete_agent` on the
+> octave-recall channel (owner-gated, tag registry 422-parity, self-edit
+> note in update result, two-step delete confirm). Review APPROVE:
+> docs/reviews/feature-agent-editing-tools.md. The stricter PROPOSED-only /
+> diff-card posture below stays open until uiux §5.2 lands.
+
 Sibling of "LLM can create agents" in the Artifacts/Ink/LLM-Control cluster,
 for EDITING existing agents: system prompt, model tags/binding, assignments,
 token budget, inject_datetime. Same review-card posture, stricter reason:

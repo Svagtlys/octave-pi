@@ -52,10 +52,10 @@ Master defines the guardrail posture: `get(agent)` free,
 `patch(agent, field, value)` PROPOSED-only (diff-card UX half is uiux §5.2).
 The concrete tool surface from the 2026-12-28 ask:
 
-- [ ] **2.1 `update_agent`** — rename a field set: `prompt`, `model_tags`.
+- [x] **2.1 `update_agent`** — rename a field set: `prompt`, `model_tags`. (shipped 2026-12-29, branch feature/agent-editing-tools)
       Upsert under the existing name (never changes identity); rejects
       unknown tags with the valid list in the error. Owner-gated.
-- [ ] **2.2 `delete_agent`** — with confirm round-trip before the write.
+- [x] **2.2 `delete_agent`** — with confirm round-trip before the write. (shipped 2026-12-29, branch feature/agent-editing-tools)
       Error when the agent doesn't exist; no cascade surprises (check what
       references AgentDefinition: assignments, sessions).
 - Acceptance: parity with REST agent routes; tests for non-owner blocked,
