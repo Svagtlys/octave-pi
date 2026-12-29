@@ -170,6 +170,11 @@ async def test_inbox_newest_first_and_limit(recall_env) -> None:
     seeded_idx = both.index("Seeded note")
     second_idx = both.index("second note")
     assert second_idx < seeded_idx  # newest first
+    # oversized limit clamps instead of erroring
+    clamped = await _call(
+        "read_agent_inbox", {"agent_name": "Builder", "limit": 999}
+    )
+    assert "second note" in clamped and "Seeded note" in clamped
 
 
 async def test_inbox_unknown_agent(recall_env) -> None:
