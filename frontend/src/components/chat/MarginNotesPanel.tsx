@@ -83,7 +83,7 @@ export default function MarginNotesPanel({
         </button>
       </div>
 
-      <>
+      <div className={styles.body}>
         {notes.length === 0 && (
           <p className={styles.empty}>
             Pin answers you keep needing — hover a response.
@@ -148,6 +148,7 @@ export default function MarginNotesPanel({
               </div>
             </div>
           ))}
+      </div>
 
           <div className={styles.addRow}>
             <input
@@ -168,7 +169,6 @@ export default function MarginNotesPanel({
               +
             </button>
           </div>
-      </>
     </aside>
   );
 }

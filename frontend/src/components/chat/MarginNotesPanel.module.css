@@ -6,9 +6,17 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden; /* header + composer stay pinned; .body scrolls */
   padding: 16px 14px;
   background: transparent;
+}
+
+/* scrollable middle: notes list. Header and jot-row never move, so the
+   dismiss is always reachable no matter how far the drawer is scrolled. */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 /* drawer behavior (<1400): fixed overlay from the left */
@@ -41,7 +49,7 @@
 
 
 
-.sect { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-dim); font-weight: 600; margin-bottom: 10px; }
+.sect { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-dim); font-weight: 600; margin-bottom: 10px; flex: none; }
 
 .note {
   border-bottom: 1px dotted var(--color-border);
@@ -113,7 +121,7 @@
 .delBtn { margin-left: auto; border: 0; background: none; cursor: pointer; color: var(--color-text-dim); font-size: 0.7rem; }
 .delBtn:hover { color: var(--color-danger); }
 
-.addRow { display: flex; gap: 6px; margin-top: 12px; min-width: 0; }
+.addRow { display: flex; gap: 6px; margin-top: 12px; min-width: 0; flex: none; }
 .addInput {
   flex: 1;
   min-width: 0;
