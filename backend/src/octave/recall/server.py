@@ -19,6 +19,10 @@ from typing import Any
 from mcp.server.fastmcp import FastMCP
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from octave.db.agent_messaging import (
+    AgentInboxStore,
+    AgentNameError,
+)
 from octave.db.agent_store import AgentDefinitionStore
 from octave.db.config import DatabaseSettings
 from octave.db.model_tags import ModelTagStore
@@ -556,6 +560,89 @@ async def get_agent_result(session_id: str) -> str:
             "updated_at": item.updated_at.isoformat() if item.updated_at else None,
         }
     return json.dumps(payload, ensure_ascii=False)
+
+
+@mcp.tool()
+async def send_agent_message(
+    to_name: str, message: str, from_name: str | None = None
+) -> str:
+    """Send a direct note to another agent (agent-to-agent messaging).
+
+    to_name: the named agent to address (a name from list_agents, or its id).
+    from_name: your own name when you are a named agent (e.g. 'Planner') so
+      the recipient knows who wrote it; omit when speaking as the default
+      assistant (the recipient then sees 'assistant'). message: the note —
+      one self-contained handoff: context, what you did or found, what you
+      need back (max 4000 chars). Delivery is durable, not live: the
+      recipient gets it at their next session start (auto-injected into
+      their prompt) or mid-session via read_agent_inbox. For anything the
+      USER must see now, say it in your reply instead."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    async with ctx["factory"]() as session:
+        store = AgentInboxStore(session)
+        target = (to_name or "").strip()
+        sender = (from_name or "").strip()
+        if not target:
+            return _fail("to_name is required — see list_agents for valid names")
+        try:
+            to_agent = await store.resolve(target)
+            from_agent = None
+            if sender:
+                from_agent = await store.resolve(sender)
+            await store.send(
+                from_agent=from_agent, to_agent=to_agent, body=message
+            )
+            to_label = to_agent.name
+        except AgentNameError as exc:
+            return _fail(
+                f"no such agent as {exc.name!r} — valid: {', '.join(exc.valid)}"
+            )
+        except ValueError as exc:
+            return _fail(str(exc))
+        await session.commit()
+    full = (message or "").strip().replace("\n", " ")
+    preview = full[:80] + ("…" if len(full) > 80 else "")
+    return (
+        f"Delivered to {to_label}'s inbox: \"{preview}\" — they see it at "
+        "their next session start or via read_agent_inbox."
+    )
+
+
+@mcp.tool()
+async def read_agent_inbox(agent_name: str, limit: int = 15) -> str:
+    """Read a named agent's inbox (messages addressed to them), newest first.
+
+    agent_name: the agent whose inbox to read (a name from list_agents). Use
+    this mid-session to check for notes other agents left for you, or to
+    look up what was sent before your last session start. Each line shows
+    sender, UTC time, the note, and whether it has already been delivered
+    into a spawn prompt ('delivered') or is still pending ("pending")."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    async with ctx["factory"]() as session:
+        store = AgentInboxStore(session)
+        try:
+            agent = await store.resolve(agent_name)
+            rows = await store.inbox(agent.id, limit=limit)
+            agent_label = agent.name
+        except AgentNameError as exc:
+            return _fail(
+                f"no such agent as {exc.name!r} — valid: {', '.join(exc.valid)}"
+            )
+    if not rows:
+        return f"{agent_label}'s inbox is empty."
+    lines = [f"Inbox for {agent_label} ({len(rows)}):"]
+    for i, m in enumerate(rows, start=1):
+        at = m.created_at.strftime("%Y-%m-%d %H:%M UTC") if m.created_at else "?"
+        state = "delivered" if m.injected_at else "pending"
+        body = (m.body or "").replace("\n", " ")[:200]
+        lines.append(f"[{i}] {at} — from {m.from_name}: {body} [{state}]")
+    return "\n".join(lines)
 
 
 @mcp.tool()
