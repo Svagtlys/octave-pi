@@ -702,7 +702,25 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
   const scrollToTop = useCallback(() => {
     const el = scrollRegionRef.current;
     if (!el) return;
-    void el.scrollTo({ top: 0, behavior: 'smooth' });
+    // Top of the CURRENTLY VISIBLE message (Momo 2026-12-29): while reading
+    // a long reply, "top" means where that message started — not the top of
+    // the loaded chat. The row being read is the last one whose start has
+    // crossed the viewport's centre line.
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('[data-seq]'));
+    if (rows.length === 0) {
+      void el.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    const base = el.getBoundingClientRect().top;
+    const center = el.clientHeight / 2;
+    let target = rows[0];
+    for (const r of rows) {
+      const topInViewport = r.getBoundingClientRect().top - base;
+      if (topInViewport <= center) target = r;
+      else break; // rows are in document order — tops increase
+    }
+    const y = Math.max(0, target.getBoundingClientRect().top - base + el.scrollTop - 8);
+    void el.scrollTo({ top: y, behavior: 'smooth' });
   }, []);
 
   // Track the user's position inside the transcript scroller. The handler
@@ -1217,8 +1235,8 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
                 <button
                   type="button"
                   className={styles.latestPill}
-                  aria-label="Jump to the top of the transcript"
-                  title="Back to the top — no long scroll up"
+                  aria-label="Jump to the top of the current message"
+                  title="Back to where this message started"
                   onClick={() => scrollToTop()}
                 >
                   ↑ top
