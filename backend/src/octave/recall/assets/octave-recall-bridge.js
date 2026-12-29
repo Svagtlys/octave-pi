@@ -105,6 +105,61 @@ const TOOLS = [
       required: ["name", "model_tags"],
     },
   },
+  {
+    name: "update_agent",
+    description:
+      "Update one existing agent definition (owner-only). agent_id from list_agents; prompt replaces the system prompt (empty string clears it); model_tags is a FULL replacement of the tag set — every name must already exist (see list_model_tags). The agent keeps its id and name; changes apply from the next session.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_id: { type: "string", description: "id shown by list_agents" },
+        prompt: { type: "string", description: "replacement system-prompt text; \"\" clears it" },
+        model_tags: {
+          type: "array",
+          items: { type: "string" },
+          description: "FULL new tag set (not a merge); omit to keep current tags",
+        },
+      },
+      required: ["agent_id"],
+    },
+  },
+  {
+    name: "delete_agent",
+    description:
+      "Delete an agent definition (owner-only, two-step). First call returns a warning and the impact summary; call again with confirmed=true to delete. Sessions it served are kept (agent reference is cleared).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_id: { type: "string", description: "id shown by list_agents" },
+        confirmed: { type: "boolean", description: "must be true on the second call" },
+      },
+      required: ["agent_id"],
+    },
+  },
+  {
+    name: "list_agent_results",
+    description:
+      "List completed agent results (session summaries), newest first. Each result: title, summary, the agent that ran it, and when it completed. Use agent_name to request one agent's results; omit to see everything. This is how you request results from other agents.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_name: { type: "string", description: "optional: only that agent's results" },
+        limit: { type: "number", description: "max results (default 10, capped at 25)" },
+      },
+    },
+  },
+  {
+    name: "get_agent_result",
+    description:
+      "Fetch one agent result in full by session id (from list_agent_results): title, full summary text, agent, model, timestamp. If the session has no recorded result yet you get a sentence saying so.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session_id: { type: "string", description: "session id from list_agent_results" },
+      },
+      required: ["session_id"],
+    },
+  },
 ];
 
 async function callTool(name, args) {

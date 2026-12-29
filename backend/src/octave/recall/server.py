@@ -8,6 +8,7 @@ text a model can read; errors are sentences, not exceptions.
 
 from __future__ import annotations
 
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -21,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from octave.db.agent_store import AgentDefinitionStore
 from octave.db.config import DatabaseSettings
 from octave.db.model_tags import ModelTagStore
-from octave.db.models import User
+from octave.db.models import Agent, Session, User, VaultItem
 from octave.db.registry import default_registry
 from octave.db.types import (
     AgentAssignments,
@@ -430,6 +431,131 @@ async def delete_agent(agent_id: str, confirmed: bool = False) -> str:
         f"deleted agent {name!r} (id={agent_id_}). It is gone from the chat "
         "picker and the Agents page; its sessions keep their history."
     )
+
+
+@mcp.tool()
+async def list_agent_results(
+    agent_name: str | None = None,
+    limit: int = 10,
+) -> str:
+    """List completed agent results (session summaries), newest first.
+
+    Each result is one finished session: its title, a 2-3 sentence summary
+    of what was done or decided, the agent that ran it, and when it
+    completed. This is how you REQUEST results from other agents before
+    building on their work. Use agent_name to ask for one agent's results
+    (e.g. after delegating work to it); omit it to see everything.
+    Fetch the full text of one with get_agent_result(session_id)."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+    if limit < 1:
+        return _fail("limit must be >= 1")
+    limit = min(limit, 25)
+    from sqlalchemy import select
+
+    async with ctx["factory"]() as session:
+        items = (
+            (await session.execute(
+                select(VaultItem)
+                .where(
+                    VaultItem.user_id == owner_id,
+                    VaultItem.kind == str(VaultKind.SESSION_SUMMARY),
+                )
+                .order_by(VaultItem.updated_at.desc(), VaultItem.id.desc())
+                .limit(500)
+            ))
+            .scalars()
+            .all()
+        )
+        sessions = (
+            (await session.execute(
+                select(Session).where(
+                    Session.created_by_user_id == owner_id
+                )
+            ))
+            .scalars()
+            .all()
+        )
+        agent_names: dict[str, str] = {}
+        for s in sessions:
+            if s.agent_id:
+                agent = await session.get(Agent, s.agent_id)
+                agent_names[s.id] = agent.name if agent else "unassigned"
+            else:
+                agent_names[s.id] = "unassigned"
+
+    wanted = agent_name.strip().lower() if agent_name and agent_name.strip() else None
+    results: list[dict[str, Any]] = []
+    for item in items:
+        meta = item.meta if isinstance(item.meta, dict) else {}
+        sid = meta.get("session_id")
+        if not isinstance(sid, str) or not sid:
+            continue
+        agent = agent_names.get(sid, "unassigned")
+        if wanted and agent.lower() != wanted:
+            continue
+        results.append(
+            {
+                "session_id": sid,
+                "agent": agent,
+                "title": item.name,
+                "summary": item.content,
+                "model": meta.get("model_name"),
+                "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+            }
+        )
+        if len(results) >= limit:
+            break
+    return json.dumps(
+        {"count": len(results), "results": results}, ensure_ascii=False
+    )
+
+
+@mcp.tool()
+async def get_agent_result(session_id: str) -> str:
+    """Fetch one agent result in full by session id.
+
+    Returns the complete recorded outcome of that session as JSON — title,
+    full summary text, the agent that ran it, model, and timestamp. Use a
+    session id from list_agent_results. If that session has no recorded
+    result yet (not summarized), you get a sentence saying so; nothing is
+    generated on demand here."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+
+    async with ctx["factory"]() as session:
+        row = await session.get(Session, session_id)
+        if row is None or row.created_by_user_id != owner_id:
+            return (
+                f"no result for session {session_id!r} — check "
+                "list_agent_results for valid ids"
+            )
+        item = await session.get(VaultItem, f"session_summary:{session_id}")
+        meta = item.meta if (item and isinstance(item.meta, dict)) else {}
+        if item is None or meta.get("session_id") != session_id:
+            return (
+                f"no result recorded yet for session {session_id!r} — it has "
+                "not been summarized"
+            )
+        agent = None
+        if row.agent_id:
+            agent = await session.get(Agent, row.agent_id)
+            agent = agent.name if agent else "unassigned"
+        payload = {
+            "session_id": session_id,
+            "agent": agent or "unassigned",
+            "title": item.name,
+            "result": item.content,
+            "model": meta.get("model_name"),
+            "updated_at": item.updated_at.isoformat() if item.updated_at else None,
+        }
+    return json.dumps(payload, ensure_ascii=False)
 
 
 @mcp.tool()

@@ -12,6 +12,13 @@
 
 ## 0. Recently shipped (context, not to-do)
 
+- Inter-agent result sharing v1 (read-side, `feature/inter-agent-result-sharing`,
+  2026-12-30): `list_agent_results` (newest-first session summaries with agent
+  attribution; filter by agent name) + `get_agent_result` (full text by session
+  id) on the recall channel, owner-scoped, uniform not-found phrasing. Also
+  closed the bridge gap: `update_agent` / `delete_agent` (shipped earlier,
+  owner-scope) now declared in `octave-recall-bridge.js` TOOLS so device-facing
+  models see them.
 - LLM agent creation v1: `list_agents`, `list_model_tags`, `create_agent`
   owner-gated on the recall channel (`feature/llm-create-agent`).
 - MCP server config persistence: settings store + `/api/mcp-servers`,
