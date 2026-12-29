@@ -37,6 +37,11 @@ ssh thought 'cd ~/octave && OCTAVE_PORT=3080 docker compose up -d --build octave
 - **Backend py check**: `backend/.venv/bin/python -m py_compile <files>`;
   Alembic chain must have a **single head** (`backend/.venv/bin/python` +
   parse `db/migrations/versions/*` for revision/down_revision).
+- **Demo conversations without chatting**: `cd backend && uv run python
+  scripts/seed_demo_conversations.py` seeds three ready-made pages into the
+  local DB (idempotent by title; `--user <name>`, `--reset` to replace the set,
+  `--list-users`, `OCTAVE_DB_URL=` to target another file). Uses the app's own
+  stores, so rows are exactly what the API would write.
 
 ## Infra facts (the stuff not in the repo)
 - **Prod runs on `thought`** (ssh as user `octavia`, uid 1000). Stack at
