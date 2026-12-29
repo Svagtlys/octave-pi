@@ -127,52 +127,6 @@
 
 /* Margin edge tab (chat only, below the dock breakpoint). Sits flush to
    the right of the spine strip when one is present. */
-.edgeTabMargin {
-  position: fixed;
-  top: 46%;
-  left: 0;
-  /* Above the drawer panels (z 60): the pull-out stays visible and
-     tappable while its own drawer is open — it doubles as the dismiss. */
-  z-index: 70;
-  border: 1px solid var(--color-border);
-  background: var(--color-panel);
-  color: var(--color-text-dim);
-  font-family: inherit;
-  font-size: 0.68rem;
-  padding: 10px 6px;
-  cursor: pointer;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.1em;
-  border-radius: 4px 0 0 4px;
-  box-shadow: 0 2px 6px rgba(35, 32, 28, 0.14);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-@media (min-width: 960px) {
-  .edgeTabMargin { left: 52px; }
-}
-
-.edgeTabDock {
-  position: fixed;
-  right: 0;
-  top: 38%;
-  /* Above the drawer panels (z 60): see .edgeTabMargin. */
-  z-index: 70;
-  border: 1px solid var(--color-border);
-  background: var(--color-panel);
-  color: var(--color-text-dim);
-  font-family: inherit;
-  font-size: 0.68rem;
-  padding: 10px 6px;
-  cursor: pointer;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.1em;
-  border-radius: 0 4px 4px 0;
-  box-shadow: 0 2px 6px rgba(35, 32, 28, 0.14);
-}
-
 .dockSlot {
   width: clamp(210px, calc(17vw / var(--ui-zoom, 1)), 340px);
   flex: none;

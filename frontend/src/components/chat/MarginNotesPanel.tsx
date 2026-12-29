@@ -10,6 +10,7 @@ import {
 import { useShellChrome } from '../layout/ShellChrome';
 import { useMedia } from '../../lib/useMedia';
 import { useDrawerResize } from '../../lib/drawerResize';
+import { PencilIcon } from '../ui/icons';
 import styles from './MarginNotesPanel.module.css';
 
 /**
@@ -23,11 +24,14 @@ export default function MarginNotesPanel({
   sessionId,
   open,
   onClose,
+  onToggle,
 }: {
   sessionId: string | null;
   /** Drawer state below the docking breakpoint (ignored when docked). */
   open: boolean;
   onClose: () => void;
+  /** The pull-out tab toggles the drawer from either state. */
+  onToggle: () => void;
 }) {
   const { cited, toggleCite, marginVersion, requestJump } = useShellChrome();
   // uiux §1.10 — squeeze the drawer from its inner edge (left side) rather
@@ -74,12 +78,30 @@ export default function MarginNotesPanel({
   // Not a page (ToC, notebook, appendix…): the column stands empty —
   // furniture, not decoration. No header, no hints.
   if (!sessionId) {
-    return <aside className={styles.panel} aria-hidden="true" />;
+    return (
+      <div className={styles.unit} aria-hidden="true">
+        <aside className={styles.panel} />
+      </div>
+    );
   }
 
   return (
+    /* Drawer + pull-out tab are one sliding unit: the tab sits at the
+       unit's leading edge, so it rides the drawer across the screen
+       instead of covering its content (Momo 2026-12-29). */
+    <div className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
+      <button
+        type="button"
+        className={styles.edgeTab}
+        aria-label={open ? 'Close margin drawer' : 'Open margin drawer'}
+        aria-expanded={open}
+        title={open ? 'Close the margin drawer' : 'Open the margin drawer'}
+        onClick={onToggle}
+      >
+        <PencilIcon /> margin
+      </button>
     <aside
-      className={`${styles.panel} ${open ? styles.panelOpen : ''}`}
+      className={styles.panel}
       aria-label="Page margin"
       style={resize.style}
     >
@@ -183,5 +205,6 @@ export default function MarginNotesPanel({
             </button>
           </div>
     </aside>
+    </div>
   );
 }
