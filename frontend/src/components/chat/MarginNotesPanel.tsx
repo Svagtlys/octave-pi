@@ -8,6 +8,8 @@ import {
   type MarginNoteT,
 } from '../../lib/api/margins';
 import { useShellChrome } from '../layout/ShellChrome';
+import { useMedia } from '../../lib/useMedia';
+import { useDrawerResize } from '../../lib/drawerResize';
 import styles from './MarginNotesPanel.module.css';
 
 /**
@@ -28,6 +30,15 @@ export default function MarginNotesPanel({
   onClose: () => void;
 }) {
   const { cited, toggleCite, marginVersion, requestJump } = useShellChrome();
+  // uiux §1.10 — squeeze the drawer from its inner edge (left side) rather
+  // than only open/closed; width persists per device.
+  const overlay = useMedia('(max-width: 1459px)');
+  const resize = useDrawerResize(
+    'octave.margin-drawer-px',
+    'left',
+    'margin notes drawer',
+    overlay,
+  );
   const [notes, setNotes] = useState<MarginNoteT[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -70,7 +81,9 @@ export default function MarginNotesPanel({
     <aside
       className={`${styles.panel} ${open ? styles.panelOpen : ''}`}
       aria-label="Page margin"
+      style={resize.style}
     >
+      {overlay && <div {...resize.handleProps} className={styles.resizeEdge} />}
       <div className={styles.sect}>
         Margin{' '}
         <button

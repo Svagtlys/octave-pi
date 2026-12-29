@@ -84,10 +84,14 @@
       rather than wrap), wide tables scroll in place, thinking blocks wrap.
       *(Note: this item + 1.10 were dropped from the doc by a merge on
       2026-12-29 — restored here so they can't be lost again.)*
-- [ ] **1.10 Drawer movement** — chat side pull-outs (page-context dock,
-      margin notes) should be movable/positionable when they block the view
-      (phone). The edge tabs now open/close them (1.7); making the panel
-      itself draggable or re-dockable is the remaining piece.
+- [x] **1.10 Drawer movement** — chat side pull-outs (page-context dock,
+      margin notes) covered ~55% of a phone screen with no way to move them
+      while open. **DONE (ui/drawer-resize):** the drawer is now *movable in
+      width* — drag its inner edge to squeeze/widen (`overflow-wrap`-safe,
+      clamped 160 px–90 vw), arrow keys nudge it (arrow points where the
+      handle moves), double-tap resets; width persists per device;
+      docked desktop layout untouched. A true free-drag reposition is still
+      possible later if squeezing proves not enough.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 
@@ -220,6 +224,36 @@ Closed as superseded (no checklist line needed):
 - Bulk tidy: multi-select in notebook view ("delete these 12 old pages").
 - Full voice mode wake-word (v1 is push-to-talk).
 
+## 12. Queued from the phone (2026-12-29)
+
+- [ ] **12.1 Lemonade slot stats** — show live Lemonade slot status via a new
+      Octave endpoint `GET /api/lemonade/slots` (proxy to Lemonade's own
+      `GET /v1/slots`, thought:13305; `{id, id_task, is_processing, n_ctx,
+      n_prompt_tokens*, next_token[0].{n_decoded,n_remain}, params.*}` — no
+      model name in the JSON; per-task telemetry only via docker logs).
+      Candidate surface: the This-page state card (state / runs on / last
+      activity). Second half: figure out which slot serves which session —
+      `id_task` is the join key (check what pi_bridge passes as task id;
+      slot selection is LCP-similarity, so shared-context sessions stick to a
+      slot). Phase 1 = per-slot table; phase 2 = session→slot mapping +
+      highlight. Note: Octave's existing `recall/lemonade.py` is the
+      embeddings service only — no slots endpoint exists yet.
+- [ ] **12.2 Ctrl/Cmd+click nav items → new tab** — SpineNav / ToC links are
+      SPA navigations; a Ctrl/⌘-click should open that route in a new browser
+      tab like a real link (intercept only when the modifier is held).
+- [ ] **12.3 Browser tab title from the open page** — `document.title`
+      should track the active notebook/page (e.g. “Page · Notebook — Octave")
+      so multiple tabs and history are distinguishable. Pairs with 12.5.
+- [ ] **12.4 Notebooks: allow deleting** — pages have soft-delete + undo
+      (1.1); notebooks have no delete path. Same pattern: soft-delete +
+      restore, owner-only, check contained pages/shelves first, live-session
+      guard consistent with page delete.
+- [ ] **12.5 Agent done / paused indicators** — when a session's agent
+      finishes a turn, pauses, or is waiting on something: an audio cue
+      (subtle chime, user-toggleable), a browser-tab indicator (title badge,
+      pairs with 12.3), and an in-page indicator (status dot on the ToC row /
+      state card). Same treatment for other end states (error, needs input).
+
 ## Suggested order (mobile-first)
 
 1. **§1 mobile** — 1.1 ✅ + 1.2 ✅ (both done this pass); next: 1.3 (phone
@@ -229,6 +263,9 @@ Closed as superseded (no checklist line needed):
 3. **§10.6 tool-card bug** + **§10.5 transcript API events** (small,
    unblock §3.2).
 4. **§2 desktop layout** (D2 + extended D4) — after mobile is stable.
+5. **§12 queued phone items** — 12.1 Lemonade stats (needs the new proxy
+   endpoint), 12.2–12.3 small browser-ergonomics pair, 12.4 notebook delete,
+   12.5 done/paused indicators.
 5. **§3 ledger v2** then **§6 artifacts/ink staircase** (viewer → ink →
    sketchpad order, per README).
 6. **§5 review-card seam** before anything else that writes settings.

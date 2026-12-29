@@ -70,3 +70,32 @@
 .toolOk { color: var(--color-ok); }
 .toolErr { color: var(--color-danger, #a33d2f); }
 .toolBusy { color: var(--color-ember, #b3541e); }
+
+/* ---- resize edge (uiux §1.10) — inner edge of the right-side drawer ---- */
+.resizeEdge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 12px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+  z-index: 5;
+}
+.resizeEdge::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  transform: translate(0, -50%);
+  width: 3px;
+  height: 48px;
+  border-radius: 2px;
+  background: var(--color-border);
+  transition: background 120ms ease;
+}
+.resizeEdge:hover::before,
+.resizeEdge:focus-visible::before {
+  background: var(--color-accent);
+}

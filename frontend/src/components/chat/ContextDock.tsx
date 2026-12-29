@@ -1,6 +1,8 @@
 import { XIcon } from '../ui/icons';
 import { useConversations } from '../../lib/api/useConversations';
 import { useShellChrome } from '../layout/ShellChrome';
+import { useMedia } from '../../lib/useMedia';
+import { useDrawerResize } from '../../lib/drawerResize';
 import LedgerStrip from './LedgerStrip';
 import styles from './ContextDock.module.css';
 
@@ -22,6 +24,15 @@ export default function ContextDock({
   onClose: () => void;
 }) {
   const { pageRun } = useShellChrome();
+  // uiux §1.10 — in overlay (phone) mode the drawer can be squeezed from
+  // its inner edge instead of only covering the screen or hiding it.
+  const overlay = useMedia('(max-width: 1459px)');
+  const resize = useDrawerResize(
+    'octave.dock-drawer-px',
+    'right',
+    'page context drawer',
+    overlay,
+  );
   const conversations = useConversations();
   const session = conversations.sessions.find((c) => c.id === sessionId);
   const [running, connected] = pageRun;
@@ -30,7 +41,9 @@ export default function ContextDock({
     <aside
       className={`${styles.panel} ${open ? styles.panelOpen : ''}`}
       aria-label="Page context"
+      style={resize.style}
     >
+      {overlay && <div {...resize.handleProps} className={styles.resizeEdge} />}
       <div className={styles.sect}>
         This page{' '}
         <button
