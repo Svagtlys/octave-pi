@@ -306,6 +306,133 @@ async def create_agent(
 
 
 @mcp.tool()
+async def update_agent(
+    agent_id: str,
+    prompt: str | None = None,
+    model_tags: list[str] | None = None,
+) -> str:
+    """Update one existing agent definition (owner-only).
+
+    agent_id: the id shown by list_agents. prompt: replacement system-prompt
+    text; pass an empty string to clear it back to the default. model_tags:
+    FULL replacement of the tag set (not a merge) — every name must already
+    exist in Settings → Model tags (call list_model_tags). Provide at least
+    one of prompt / model_tags. The agent keeps its id and name — this never
+    renames or recreates it; edits apply from the next turn/session."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+    if prompt is None and model_tags is None:
+        return _fail(
+            "nothing to update — pass a prompt (or \"\" to clear it) "
+            "and/or model_tags"
+        )
+    async with ctx["factory"]() as session:
+        user = await session.get(User, owner_id)
+        if user is None or user.role != UserRole.OWNER:
+            return _fail(
+                "agent editing is owner-only and this account is a member — "
+                "ask the owner to make the change"
+            )
+        store = AgentDefinitionStore(session)
+        agent = await store.get(agent_id)
+        if agent is None:
+            return _fail(
+                f"agent not found (id={agent_id!r}) — call list_agents to see "
+                "what exists"
+            )
+        tags: list[str] | None = None
+        if model_tags is not None:
+            tags = [t.strip() for t in model_tags if t and t.strip()]
+            if not tags:
+                return _fail(
+                    "model_tags must not be empty — pass at least one valid "
+                    "tag, or omit the field"
+                )
+            unknown = [
+                t for t in tags if await ModelTagStore(session).get_tag_def(t) is None
+            ]
+            if unknown:
+                valid = ", ".join(
+                    d.name for d in await ModelTagStore(session).list_tag_defs()
+                )
+                return _fail(
+                    f"unknown model tag(s): {', '.join(unknown)} — valid tags: "
+                    f"{valid or 'none defined yet'}"
+                )
+        changed = []
+        if tags is not None:
+            await store.update_definition(
+                agent_id, model_binding=TagModelBinding(kind="tag", tags=tags)
+            )
+            changed.append(f"tags → [{', '.join(tags)}]")
+        if prompt is not None:
+            await store.update_assignments(agent_id, {"prompt": prompt.strip() or None})
+            changed.append("prompt set" if prompt.strip() else "prompt cleared")
+        await session.commit()
+    return (
+        f"updated agent {agent.name!r} (id={agent.id}): {', '.join(changed)}. "
+        "It keeps its id and name, and the change applies from the next "
+        "turn/session. If this is your own definition, note that the new "
+        "prompt takes effect in your own context from that turn."
+    )
+
+
+@mcp.tool()
+async def delete_agent(agent_id: str, confirmed: bool = False) -> str:
+    """Delete one agent definition (owner-only, two-step confirm).
+
+    First call names the target and describes the consequences but does NOT
+    delete. Relay that to the user; after their explicit approval, call
+    again with confirmed=true to perform the hard delete. Sessions that
+    used the agent keep their full history (the agent reference simply
+    clears); automations bound to it lose the binding. The built-in
+    'octave-default' agent cannot be deleted."""
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+    async with ctx["factory"]() as session:
+        user = await session.get(User, owner_id)
+        if user is None or user.role != UserRole.OWNER:
+            return _fail(
+                "agent deletion is owner-only and this account is a member — "
+                "ask the owner to delete it"
+            )
+        store = AgentDefinitionStore(session)
+        agent = await store.get(agent_id)
+        if agent is None:
+            return _fail(
+                f"agent not found (id={agent_id!r}) — call list_agents to see "
+                "what exists"
+            )
+        if agent.id == "octave-default":  # parity with REST DELETE 409
+            return _fail("the built-in default agent cannot be deleted")
+        if not confirmed:
+            tags = list((agent.model_binding or {}).get("tags") or [])
+            has_prompt = bool((agent.assignments or {}).get("prompt"))
+            return (
+                f"about to delete agent {agent.name!r} (id={agent.id}) — "
+                f"tags: [{', '.join(tags) or '—'}], custom prompt: "
+                f"{'yes' if has_prompt else 'no'}. Sessions that used it keep "
+                "their history and fall back to the default agent; "
+                "automations bound to it lose the binding. Nothing was "
+                "deleted yet — ask the user for explicit approval, then call "
+                "delete_agent again with confirmed=true."
+            )
+        name, agent_id_ = agent.name, agent.id
+        await store.delete(agent_id)
+        await session.commit()
+    return (
+        f"deleted agent {name!r} (id={agent_id_}). It is gone from the chat "
+        "picker and the Agents page; its sessions keep their history."
+    )
+
+
+@mcp.tool()
 async def set_focus_mode(on: bool = True, reason: str | None = None) -> str:
     """Ask the Octave UI to enter or leave focus mode.
 

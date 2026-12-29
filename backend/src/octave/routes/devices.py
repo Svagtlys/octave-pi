@@ -311,6 +311,8 @@ async def device_recall(
         "remember": recall.remember,
         "list_memories": recall.list_memories,
         "create_agent": recall.create_agent,
+        "update_agent": recall.update_agent,
+        "delete_agent": recall.delete_agent,
         "list_agents": recall.list_agents,
         "list_model_tags": recall.list_model_tags,
     }.get(body.tool)
