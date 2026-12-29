@@ -12,6 +12,14 @@
    column direction preserves today's order. */
 @media (max-width: 1459px) {
   .desk {
+    /* Fixed: the mobile browsers we target collapse their address bar only
+       when the DOCUMENT scrolls (rootScrollMirror), and an in-flow shell
+       would slide away as the document moves behind it (Playwright-verified).
+       #root's min-height keeps it full-screen when the mirror is off. */
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
     display: flex;
     flex-direction: column;
     height: calc(100dvh / var(--ui-zoom, 1));

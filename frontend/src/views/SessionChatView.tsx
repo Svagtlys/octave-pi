@@ -35,6 +35,7 @@ import { setSessionAgent } from '../lib/api/sessions';
 import { PINNED_EVENT } from '../components/layout/RibbonRail';
 import { Button, Modal, Select } from '../components/ui';
 import { useAuth } from '../lib/auth/useAuth';
+import { useRootScrollMirror } from '../lib/rootScrollMirror';
 import { fetchDevices, type Device } from '../lib/api/devices';
 import { setSessionRuntimeHost, setSessionPinned } from '../lib/api/sessions';
 import styles from './SessionChatView.module.css';
@@ -679,6 +680,11 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
   // tool cards. Scroll up to read history and we never yank them back;
   // a "↓ latest" pill offers the return trip instead.
   const scrollRegionRef = useRef<HTMLDivElement | null>(null);
+  // Mobile browsers collapse their address bar only when the DOCUMENT
+  // scrolls; our shell scrolls an inner region, so the bar never hides and
+  // eats the composer. Mirror the transcript onto the root — phones only
+  // (Momo 2026-12-29; uiux §1.15).
+  useRootScrollMirror(scrollRegionRef, state === 'ready');
   const contentRef = useRef<HTMLDivElement | null>(null);
   const pinnedRef = useRef(true); // near-bottom — read on every growth frame
   const [pinned, setPinned] = useState(true);

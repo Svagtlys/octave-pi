@@ -121,6 +121,20 @@
       decorative avatar hidden ≤640 px (author name + role badge in the
       header row already identify the speaker) and row side-padding zeroed —
       text now runs to the transcript edge.
+- [x] **1.15 Address bar stays open, hides Send** — on the phone the mobile
+      browser kept its address bar expanded while on Octave (Momo 2026-12-29),
+      hiding the composer/Send. Root cause: Chrome Android + iOS Safari only
+      auto-hide their toolbar when the **document** scrolls; our fixed 100dvh
+      shell scrolls an inner `.scrollRegion`, so the root never moves (and
+      dvh stays “large”, pushing the composer under the bar). **DONE (develop
+      develop, “mirror the transcript onto document scroll”):** on phones (≤767 px, where `--ui-zoom` is 1) the chat view
+      grows `<body>` to the transcript height and mirrors its scrollTop onto
+      window scroll — document scroll now tracks reading position, triggering
+      native toolbar hide/restore; `.desk` becomes `position:fixed`
+      on mobile so it stays put while the document moves behind it.
+      One-finger inner scroller untouched;
+      ≥768 px (zoomed tablets/desktop) stays on the fixed shell until
+      real-device verification. 3 unit tests + headless mobile pattern test.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 
