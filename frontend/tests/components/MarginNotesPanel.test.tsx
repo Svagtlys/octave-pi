@@ -27,7 +27,7 @@ const note = (
 function renderPanel(onClose = vi.fn(), open = true) {
   return render(
     <ShellChromeProvider>
-      <MarginNotesPanel sessionId="s_1" open={open} onClose={onClose} />
+      <MarginNotesPanel sessionId="s_1" open={open} onClose={onClose} onToggle={vi.fn()} />
     </ShellChromeProvider>,
   );
 }

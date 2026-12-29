@@ -1,5 +1,5 @@
 import { Outlet, useRouterState } from '@tanstack/react-router';
-import { DotsIcon, HashIcon, PencilIcon, XIcon } from '../ui/icons';import { useEffect, useState, type ReactNode } from 'react';
+import { HashIcon, XIcon } from '../ui/icons';import { useEffect, useState, type ReactNode } from 'react';
 import ContextDock from '../chat/ContextDock';
 import MarginNotesPanel from '../chat/MarginNotesPanel';
 import RibbonRail from './RibbonRail';
@@ -105,33 +105,18 @@ function Desk({ children }: { children?: ReactNode }) {
         <RibbonRail />
       </Furniture>
 
-      <Furniture
-        gone={focus || !(wide || marginOpen)}
-        flow={wide}
-        slide="left"
-        extra={styles.furnMargin}
-      >
+      {/* Margin drawer + its pull-out tab are ONE sliding unit (rendered
+          inside MarginNotesPanel): the tab rides the drawer's leading
+          edge as it opens, instead of sitting on top of the content
+          (Momo 2026-12-29). Furniture only owns focus-mode hiding. */}
+      <Furniture gone={focus} flow={wide} slide="left" extra={styles.furnMargin}>
         <MarginNotesPanel
           sessionId={sessionId}
           open={marginOpen}
           onClose={() => setMarginOpen(false)}
+          onToggle={() => setMarginOpen(!marginOpen)}
         />
       </Furniture>
-      {sessionId && (
-        <Furniture gone={focus || wide} slide="left">
-          <button
-            type="button"
-            className={styles.edgeTabMargin}
-            aria-label={marginOpen ? 'Close margin' : 'Open margin'}
-            aria-expanded={marginOpen}
-            title={marginOpen ? 'Close the margin drawer' : 'Open the margin drawer'}
-            onClick={() => setMarginOpen(!marginOpen)}
-            tabIndex={focus || wide ? -1 : undefined}
-          >
-            <PencilIcon /> margin
-          </button>
-        </Furniture>
-      )}
 
       <div className={styles.pageColumn}>
         <TopBar />
@@ -140,14 +125,17 @@ function Desk({ children }: { children?: ReactNode }) {
         </main>
       </div>
 
+      {/* Page-context drawer: same sliding-unit pattern as the margin.
+          gone=focus only — on phones a closed drawer is simply off-screen
+          (its unit translated out), which is what lets the tab ride it. */}
       {sessionId && (
-        <Furniture
-          gone={focus || !(wide || dockOpen)}
-          flow={wide}
-          slide="right"
-          extra={styles.furnDock}
-        >
-          <ContextDock sessionId={sessionId} open={dockOpen} onClose={() => setDockOpen(false)} />
+        <Furniture gone={focus} flow={wide} slide="right" extra={styles.furnDock}>
+          <ContextDock
+            sessionId={sessionId}
+            open={dockOpen}
+            onClose={() => setDockOpen(false)}
+            onToggle={() => setDockOpen(!dockOpen)}
+          />
         </Furniture>
       )}
       {/* The dock slot is reserved on every wide page (same width the
@@ -158,22 +146,6 @@ function Desk({ children }: { children?: ReactNode }) {
           <div className={styles.dockSlot} aria-hidden="true" />
         </Furniture>
       )}
-      {sessionId && !wide && (
-        <Furniture gone={focus} slide="right">
-          <button
-            type="button"
-            className={styles.edgeTabDock}
-            aria-label={dockOpen ? 'Close page context' : 'Open page context'}
-            aria-expanded={dockOpen}
-            title={dockOpen ? 'Close the page-context drawer' : 'Open the page-context drawer'}
-            onClick={() => setDockOpen(!dockOpen)}
-            tabIndex={focus ? -1 : undefined}
-          >
-            <DotsIcon /> page
-          </button>
-        </Furniture>
-      )}
-
       {wide && (
         <Furniture gone={focus} flow slide="right" extra={styles.furnRail}>
           <SideRail />

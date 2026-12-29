@@ -1,4 +1,4 @@
-import { XIcon } from '../ui/icons';
+import { DotsIcon, XIcon } from '../ui/icons';
 import { useConversations } from '../../lib/api/useConversations';
 import { useShellChrome } from '../layout/ShellChrome';
 import { useMedia } from '../../lib/useMedia';
@@ -17,11 +17,14 @@ export default function ContextDock({
   sessionId,
   open,
   onClose,
+  onToggle,
 }: {
   sessionId: string;
   /** Drawer state below the dock breakpoint (ignored when docked). */
   open: boolean;
   onClose: () => void;
+  /** The pull-out tab toggles the drawer from either state. */
+  onToggle: () => void;
 }) {
   const { pageRun } = useShellChrome();
   // uiux §1.10 — in overlay (phone) mode the drawer can be squeezed from
@@ -38,8 +41,22 @@ export default function ContextDock({
   const [running, connected] = pageRun;
 
   return (
+    /* Drawer + pull-out tab are one sliding unit: the tab sits at the
+       unit's leading edge, so it rides the drawer across the screen
+       instead of covering its content (Momo 2026-12-29). */
+    <div className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
+      <button
+        type="button"
+        className={styles.edgeTab}
+        aria-label={open ? 'Close page context drawer' : 'Open page context drawer'}
+        aria-expanded={open}
+        title={open ? 'Close the page-context drawer' : 'Open the page-context drawer'}
+        onClick={onToggle}
+      >
+        <DotsIcon /> page
+      </button>
     <aside
-      className={`${styles.panel} ${open ? styles.panelOpen : ''}`}
+      className={styles.panel}
       aria-label="Page context"
       style={resize.style}
     >
@@ -84,5 +101,6 @@ export default function ContextDock({
       </div>
       </div>
     </aside>
+    </div>
   );
 }

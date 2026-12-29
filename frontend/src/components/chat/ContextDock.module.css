@@ -23,20 +23,60 @@
   gap: 12px;
 }
 
+/* Drawer behavior (<1460): fixed overlay from the right. Panel + tab are
+   ONE sliding unit — see MarginNotesPanel.module.css for the pattern. */
+.unit {
+  display: flex;
+}
+
 @media (max-width: 1459px) {
-  .panel {
+  .unit {
     position: fixed;
     right: 0;
     top: 0;
     height: calc(100vh / var(--ui-zoom, 1));
     z-index: 60;
+    /* Exactly +100%: closed puts the tab (right:100%) flush with the
+       screen's right edge. */
+    transform: translateX(100%);
+  }
+  /* Out-specify .furn > * (AppShell) — see margin module. */
+  .unit.unit,
+  .unitOpen.unitOpen {
+    transition: transform 0.2s ease;
+  }
+  .unitOpen { transform: none; }
+  .panel {
+    height: 100%;
     background: var(--color-panel);
     border-left: 1px solid var(--color-border);
     box-shadow: -8px 0 24px rgba(35, 32, 28, 0.18);
-    transform: translateX(105%);
-    transition: transform 0.2s ease;
   }
-  .panelOpen { transform: none; }
+  .edgeTab {
+    position: absolute;
+    right: 100%;
+    top: 38%;
+    border: 1px solid var(--color-border);
+    border-right: none;
+    background: var(--color-panel);
+    color: var(--color-text-dim);
+    font-family: inherit;
+    font-size: 0.68rem;
+    padding: 10px 6px;
+    cursor: pointer;
+    writing-mode: vertical-rl;
+    letter-spacing: 0.1em;
+    border-radius: 0 4px 4px 0;
+    box-shadow: 0 2px 6px rgba(35, 32, 28, 0.14);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+@media (min-width: 1460px) {
+  .unit { width: 100%; min-width: 0; }
+  .edgeTab { display: none; }
 }
 
 @media (min-width: 1460px) {
