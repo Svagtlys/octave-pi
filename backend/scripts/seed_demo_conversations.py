@@ -39,6 +39,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from octave.db._bootstrap import create_sqlite_engine
 from octave.db.event_store import EventStore
 from octave.db.models import Base, Event, Participant, Session, User
+from octave.db.notebook_store import NotebookStore
 from octave.db.session_store import SessionStore
 from octave.db.types import EventKind
 
@@ -209,7 +210,16 @@ async def seed(
                     print(f"{u.username}  ({u.display_name}, {u.role})")
                 return 0
             part_id = await _ensure_user_participant(session, user)
+            # The Notebook UI lists pages *by shelf*; the API's create-route
+            # always assigns one (default "Loose pages", created on demand).
+            # NULL-shelf sessions are invisible there — mirror the route.
+            from octave.db.models.notebooks import DEFAULT_NOTEBOOK_NAME
+
+            notebook = await NotebookStore(session).default_for_user(
+                user.id, name=DEFAULT_NOTEBOOK_NAME
+            )
             await session.commit()
+            notebook_id = notebook.id
 
             titles = [t for t, _, _ in DEMO_CONVERSATIONS]
             if reset:
@@ -248,6 +258,7 @@ async def seed(
                     owner_participant_id=part_id,
                     title=title,
                     title_source="user",
+                    notebook_id=notebook_id,
                 )
                 events = EventStore(session)
                 for i, turn in enumerate(turns):

@@ -87,6 +87,15 @@ async def test_seed_creates_demo_pages(tmp_db):
         async with maker() as session:
             first = (await session.execute(select(Session))).scalars().first()
             assert first.created_by_user_id == user_id
+            # Shelf assigned like the API's create-route (Notebook UI lists by shelf).
+            from octave.db.models.notebooks import Notebook
+
+            nb = (
+                await session.execute(
+                    select(Notebook).where(Notebook.id == first.notebook_id)
+                )
+            ).scalar_one()
+            assert nb.name == "Loose pages"
             events = (
                 await session.execute(
                     select(Event).where(Event.session_id == first.id).order_by(Event.seq)
