@@ -21,6 +21,9 @@
   min-width: clamp(100px, 42vw, 160px);
   resize: none;
   overflow-y: auto;
+  /* Long pasted tokens (URLs, code) must wrap inside the box, never push
+     it past the viewport (uiux §1.9 follow-up, Momo 2026-12-29). */
+  overflow-wrap: anywhere;
 }
 
 /* Mobile: buttons live BELOW the input box from the start (Momo's call,
@@ -63,8 +66,8 @@
   cursor: pointer;
 }
 .optionActive { background: var(--panel-hover, #26262f); }
-.optionName { font-family: var(--font-mono, monospace); font-size: 0.85rem; }
-.optionDescription { font-size: 0.75rem; color: var(--text-muted, #8a8a9a); }
+.optionName { font-family: var(--font-mono, monospace); font-size: 0.85rem; overflow-wrap: anywhere; }
+.optionDescription { font-size: 0.75rem; color: var(--text-muted, #8a8a9a); overflow-wrap: anywhere; min-width: 0; }
 .noMatch { padding: 6px 8px; font-size: 0.8rem; color: var(--text-muted, #8a8a9a); }
 
 /* ---- image attachments (pi ImageContent path) ---- */

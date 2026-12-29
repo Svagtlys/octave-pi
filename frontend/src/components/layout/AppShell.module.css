@@ -336,6 +336,13 @@
 /* ---- mobile: keep the focus chip clear of the composer Send button ---- */
 @media (max-width: 640px) {
   .focusChip {
+    /* Mobile: hide the idle floating pill — it crowds the composer
+       (Momo 2026-12-29). Focus stays reachable from the This-page sheet. */
+    display: none;
+  }
+  /* While focus mode IS on, keep the pill — it is the visible exit. */
+  .focusChipOn {
+    display: inline-flex;
     bottom: calc(78px + env(safe-area-inset-bottom, 0px));
   }
 }
