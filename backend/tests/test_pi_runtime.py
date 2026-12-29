@@ -6,9 +6,11 @@ and crash-resume-on-command.
 """
 
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 
+from octave.db.models import AgentMessage
 from octave.pi_bridge import runtime as runtime_module
 from octave.pi_bridge.client import PiRpcError
 from octave.pi_bridge.config import PiRuntimeSettings
@@ -88,6 +90,8 @@ class FakeStore:
     owner = "alice"
     collab_profile: dict | None = None
     agent_prompt: str | None = None
+    agent_id: str | None = None
+    pending_inbox: list[AgentMessage] = []
 
     def __init__(self, db) -> None:
         pass
@@ -103,6 +107,25 @@ class FakeStore:
 
     async def get_spawn_agent_prompt(self, session_id):
         return self.agent_prompt
+
+    async def get_session_agent_id(self, session_id):
+        return self.agent_id
+
+
+class FakeAgentInbox:
+    """Stand-in for AgentInboxStore in the spawn wiring tests."""
+
+    marked: list[list[str]] = []
+
+    def __init__(self, db) -> None:
+        pass
+
+    async def pending_for(self, agent_id, limit=8):
+        return list(FakeStore.pending_inbox)
+
+    async def mark_injected(self, ids):
+        FakeAgentInbox.marked.append(list(ids))
+        return len(ids)
 
 
 class _EmptyResult:
@@ -154,6 +177,8 @@ def make_runtime(renderer, monkeypatch):
     FakeStore.owner = "alice"
     FakeStore.collab_profile = None
     FakeStore.agent_prompt = None
+    FakeStore.agent_id = None
+    FakeStore.pending_inbox = []
     monkeypatch.setattr(runtime_module, "SessionStore", FakeStore)
 
     def _make() -> PiRuntime:
@@ -194,6 +219,58 @@ async def test_transport_for_appends_collab_profile(make_runtime) -> None:
     text = cmd[cmd.index("--append-system-prompt") + 1]
     assert "Collaboration profile" in text
     assert "Code & technical" in text
+    assert "no popups" in text
+
+
+async def test_transport_for_injects_pending_agent_inbox(
+    make_runtime, monkeypatch
+) -> None:
+    rt = make_runtime()
+    msg = AgentMessage(
+        id="inbox-1",
+        from_name="Planner",
+        to_name="Builder",
+        body="ship it when ready",
+        created_at=datetime(2026, 12, 30, 9, 0, tzinfo=UTC),
+    )
+    FakeStore.agent_id = "agent-builder"
+    FakeStore.pending_inbox = [msg]
+    FakeAgentInbox.marked = []
+    monkeypatch.setattr(runtime_module, "AgentInboxStore", FakeAgentInbox)
+
+    transport = await rt._transport_for("sess-1")
+    cmd = transport._cmd
+    assert "--append-system-prompt" in cmd
+    text = cmd[cmd.index("--append-system-prompt") + 1]
+    assert "Agent inbox" in text
+    assert "[1] From Planner (2026-12-30 09:00 UTC): ship it when ready" in text
+    # stamped as delivered exactly once, after the transport was built
+    assert FakeAgentInbox.marked == [["inbox-1"]]
+
+
+async def test_transport_for_inbox_and_collab_share_one_flag(
+    make_runtime, monkeypatch
+) -> None:
+    rt = make_runtime()
+    msg = AgentMessage(
+        id="inbox-2",
+        from_name="Planner",
+        to_name="Builder",
+        body="inbox note",
+        created_at=datetime(2026, 12, 30, 9, 0, tzinfo=UTC),
+    )
+    FakeStore.agent_id = "agent-builder"
+    FakeStore.pending_inbox = [msg]
+    FakeStore.collab_profile = {"areas": {"code": "just-do-it"}, "notes": "no popups"}
+    FakeAgentInbox.marked = []
+    monkeypatch.setattr(runtime_module, "AgentInboxStore", FakeAgentInbox)
+
+    transport = await rt._transport_for("sess-1")
+    cmd = transport._cmd
+    # ONE append flag (pi takes a single value), inbox section leading
+    assert cmd.count("--append-system-prompt") == 1
+    text = cmd[cmd.index("--append-system-prompt") + 1]
+    assert text.index("Agent inbox") < text.index("Collaboration profile")
     assert "no popups" in text
 
 
@@ -532,7 +609,7 @@ async def test_record_user_message_persists_and_survives_unknown_user(make_runti
 
 
 async def _seed_binding_env(factory) -> None:
-    from octave.db.models import Agent, Session, User
+    from octave.db.models import Agent, Session
     from octave.db.models.inference import InferenceConfig
 
     await _seed_session(factory)

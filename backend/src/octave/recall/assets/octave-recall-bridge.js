@@ -160,6 +160,33 @@ const TOOLS = [
       required: ["session_id"],
     },
   },
+  {
+    name: "send_agent_message",
+    description:
+      "Send a direct note to another agent (agent-to-agent messaging). Durable, not live: the recipient sees it at their next session start (auto-injected) or mid-session via read_agent_inbox. For anything the user must see now, say it in your reply instead.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        to_name: { type: "string", description: "the named agent to address (name from list_agents, or its id)" },
+        message: { type: "string", description: "one self-contained handoff note (max 4000 chars): context, what you did/found, what you need back" },
+        from_name: { type: "string", description: "optional: your own agent name, so the recipient knows who wrote it; omit when speaking as the default assistant" },
+      },
+      required: ["to_name", "message"],
+    },
+  },
+  {
+    name: "read_agent_inbox",
+    description:
+      "Read a named agent's inbox (messages addressed to them), newest first. Each line: sender, UTC time, the note, delivered/pending state. Use mid-session to check for notes other agents left for you.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        agent_name: { type: "string", description: "the agent whose inbox to read (name from list_agents)" },
+        limit: { type: "number", description: "max messages (default 15, capped at 50)" },
+      },
+      required: ["agent_name"],
+    },
+  },
 ];
 
 async function callTool(name, args) {

@@ -317,6 +317,8 @@ async def device_recall(
         "list_model_tags": recall.list_model_tags,
         "list_agent_results": recall.list_agent_results,
         "get_agent_result": recall.get_agent_result,
+        "send_agent_message": recall.send_agent_message,
+        "read_agent_inbox": recall.read_agent_inbox,
     }.get(body.tool)
     if fn is None:
         raise HTTPException(

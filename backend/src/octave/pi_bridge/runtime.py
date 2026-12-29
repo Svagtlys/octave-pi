@@ -45,6 +45,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from octave.db.agent_messaging import AgentInboxStore
 from octave.db.models import User
 from octave.db.runner_store import RunnerStore
 from octave.db.session_store import SessionStore
@@ -54,10 +55,10 @@ from octave.mcp.config import StdioConfig
 from octave.mcp.config_store import McpConfigStore, McpServerEntry, to_server_config
 from octave.mcp.errors import McpConfigError
 
-from .client import PiRpcClient, PiRpcError
 from ..db.types import EventKind
+from . import vision_bridge
+from .client import PiRpcClient, PiRpcError
 from .collab import build_collab_prompt
-from .persist import TranscriptWriter
 from .config import PiRuntimeSettings
 from .context_render import (
     DEFAULT_SYSTEM_PROMPT,
@@ -67,14 +68,15 @@ from .context_render import (
     octave_context_payload,
     skills_tree,
 )
+from .datetime_ctx import format_stamp
 from .handoff import HandoffService, MirrorStore
+from .inbox_render import build_inbox_prompt
 from .mcp_render import MCP_JSON_NAME, mcp_json_for, safe_server_name
+from .persist import TranscriptWriter
 from .pihome import PihomeRenderer
 from .runner_files import RunnerFiles
 from .spawn_plan import build_spawn_plan
 from .supervisor import PiSupervisor, SessionLiveness, SupervisedSession
-from . import vision_bridge
-from .datetime_ctx import format_stamp
 from .translation import shape_ui_response, translate_event
 from .transport import PiTransport, SubprocessTransport
 from .ws_transport import WsTransport
@@ -313,7 +315,9 @@ class PiRuntime:
                     return text
                 return format_stamp(row.timezone) + "\n" + text
         except Exception:  # noqa: BLE001
-            log.warning("datetime stamp lookup failed for %s; sending clean", session_id)
+            log.warning(
+            "datetime stamp lookup failed for %s; sending clean", session_id
+        )
             return text
 
     async def steer(self, session_id: str, text: str) -> None:
@@ -522,6 +526,15 @@ class PiRuntime:
             owner = await store.get_session_owner(session_id)
             profile = await store.get_collab_profile(session_id)
             agent_prompt = await store.get_spawn_agent_prompt(session_id)
+            # Agent inbox (AM #5 write-side): pending inter-agent notes for
+            # this chat's agent, oldest first (local path only — runner/
+            # device homes bake their own config; they can still read the
+            # board mid-session via read_agent_inbox).
+            inbox_msgs: list = []
+            if host == _LOCAL_HOST and (
+                agent_id := await store.get_session_agent_id(session_id)
+            ) is not None:
+                inbox_msgs = await AgentInboxStore(db).pending_for(agent_id)
             fleet_rows = await McpConfigStore(db).list_rows()
             runner = (
                 None if host == _LOCAL_HOST else await RunnerStore(db).get_by_name(host)
@@ -580,8 +593,15 @@ class PiRuntime:
         if host == _LOCAL_HOST:
             if agent_prompt is not None:
                 extra += ["--system-prompt", agent_prompt]
-            if collab_text is not None:
-                extra += ["--append-system-prompt", collab_text]
+            # Inbox + collab share ONE append flag (pi takes a single value);
+            # the inbox section leads so delivery order reads oldest-first.
+            appends = [
+                t
+                for t in (build_inbox_prompt(inbox_msgs), collab_text)
+                if t is not None
+            ]
+            if appends:
+                extra += ["--append-system-prompt", "\n\n".join(appends)]
         plan = build_spawn_plan(
             pi_bin=self._settings.bin,
             pihome=paths,
@@ -592,14 +612,31 @@ class PiRuntime:
         # Observability (prompt-injection debugging): flags + presence of
         # the persona/append payloads — never the prompt text itself.
         log.info(
-            "spawn %s: session=%s flags=%s system_prompt=%s append=%s",
+            "spawn %s: session=%s flags=%s system_prompt=%s append=%s inbox=%s",
             session_id,
             plan.pi_session_id,
             [a for a in plan.argv if a.startswith("--") and a != "--"],
             bool(agent_prompt) if host == _LOCAL_HOST else "runner",
-            collab_text is not None if host == _LOCAL_HOST else "runner",
+            collab_text is not None or bool(inbox_msgs)
+            if host == _LOCAL_HOST
+            else "runner",
+            len(inbox_msgs),
         )
+        if inbox_msgs:
+            # Stamp AFTER the transport exists: a failed spawn keeps the
+            # notes pending for the next one (optimistic delivery).
+            await self._mark_inbox_injected([m.id for m in inbox_msgs])
         return SubprocessTransport(list(plan.argv), env=plan.env, cwd=str(plan.cwd))
+
+    async def _mark_inbox_injected(self, message_ids: list[str]) -> None:
+        """Mark delivered inbox notes (own session + commit; best-effort — a
+        failure only re-delivers the same notes at the next spawn)."""
+        try:
+            async with self._session_factory() as db:
+                await AgentInboxStore(db).mark_injected(message_ids)
+                await db.commit()
+        except Exception:  # noqa: BLE001 - delivery bookkeeping, not fatal
+            log.exception("inbox injection stamp failed (non-fatal)")
 
     async def _ingest_safe(self, owner: str, paths: Any) -> None:
         if not self._settings.ingest_enabled or self._adapter is None:
@@ -809,8 +846,9 @@ class PiRuntime:
                 agent = await AgentDefinitionStore(db).get(agent_id)
                 if agent is None or not agent.model_binding:
                     return None
-                from octave.db.types import ModelBinding
                 from pydantic import TypeAdapter
+
+                from octave.db.types import ModelBinding
 
                 binding = TypeAdapter(ModelBinding).validate_python(
                     agent.model_binding
