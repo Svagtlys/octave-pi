@@ -7,9 +7,20 @@
   flex-direction: column;
   gap: 12px;
   min-height: 0;
-  overflow-y: auto;
+  overflow: hidden; /* header stays pinned; .body scrolls */
   padding: 16px 14px;
   background: transparent;
+}
+
+/* scrollable body: state card, ledger, related. The "This page" header
+   with its ✕ never moves, so the dismiss survives any drawer scroll. */
+.body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 @media (max-width: 1459px) {
@@ -34,7 +45,7 @@
   .panel { width: 100%; min-width: 0; box-sizing: border-box; }
 }
 
-.sect { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-dim); font-weight: 600; margin-bottom: 8px; }
+.sect { font-size: 0.62rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--color-text-dim); font-weight: 600; margin-bottom: 8px; flex: none; }
 
 /* running state is a word, not a dot (user: fewer blinking things) */
 .stateLive { color: var(--color-ember); font-weight: 600; }

@@ -57,6 +57,12 @@
       in the session file but ingest replays text only, so reopened pages
       show no thumbnails (TODO §Chat #2). Thread image blocks through
       `pi_bridge/ingest` + the transcript endpoint (or per-message image URL).
+- [x] **1.7 Pinned drawer dismiss** — on mobile the side pullouts (page-context
+      dock + margin notes) must keep their dismiss reachable while the panel
+      content scrolls; scrolling the side bit used to hide it (reported on
+      the phone). **DONE (ui/drawer-dismiss-pinned):** both panels are now
+      pinned header (+ jot composer in the margin) around a `.body`
+      scroll region — the ✕ survives any scroll depth; 4 component tests.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 

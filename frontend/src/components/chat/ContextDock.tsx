@@ -43,6 +43,7 @@ export default function ContextDock({
         </button>
       </div>
 
+      <div className={styles.body}>
       <div className={styles.card}>
         <div className={styles.kv}>
           <span className={styles.kvK}>state</span>
@@ -67,6 +68,7 @@ export default function ContextDock({
         <p className={styles.empty}>
           Nothing linked yet — when recall is real, related pages surface here.
         </p>
+      </div>
       </div>
     </aside>
   );
