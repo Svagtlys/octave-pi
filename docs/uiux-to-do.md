@@ -92,6 +92,35 @@
       handle moves), double-tap resets; width persists per device;
       docked desktop layout untouched. A true free-drag reposition is still
       possible later if squeezing proves not enough.
+- [x] **1.11 Drawer tabs ride the drawers** — the edge pull-out tabs used to
+      sit *on top of* the open drawer's content (z 70 overlay, §1.7's fix);
+      Momo 2026-12-29: “the tabs should slide across the screen together
+      with the drawers”. **DONE (ui/drawer-tab-slide → develop 6b8cd8d):**
+      each drawer + its tab is now one sliding unit rendered by the panel —
+      closed, the tab lands exactly at the screen edge; open, it rides the
+      drawer's leading edge and never covers content. Width-resize stays
+      exact (percentage translate), focus mode still hides tab + drawer.
+      Tabs keep toggle semantics; accessible names gain “drawer” to stay
+      distinct from the panels' own close buttons.
+- [x] **1.12 Composer overflow on mobile** — long unbroken tokens in the
+      input box (and the `!tool` autocomplete option names) still pushed
+      past the viewport after the §1.9 transcript fix, because the textarea
+      and dropdown options had no wrap rule of their own. **DONE (develop
+      8c26177):** `overflow-wrap: anywhere` on `.textarea`, `.optionName`
+      and `.optionDescription` — tokens break inside the box instead of
+      spilling the layout.
+- [x] **1.13 Focus pill crowds the composer on mobile** — the floating
+      focus-mode chip sat in the composer area on phones (Momo 2026-12-29).
+      **DONE (develop 8c26177):** idle chip hidden ≤640 px (focus stays
+      reachable from the This-page sheet); while focus mode IS on the pill
+      remains — it is the only at-a-glance exit, since Esc/f are
+      keyboard-only.
+- [x] **1.14 Message text sits too far right on mobile** — the 34 px avatar
+      column + row side padding pushed message text ~60 px from the left
+      edge on phones (Momo 2026-12-29). **DONE (develop 8c26177):**
+      decorative avatar hidden ≤640 px (author name + role badge in the
+      header row already identify the speaker) and row side-padding zeroed —
+      text now runs to the transcript edge.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 
