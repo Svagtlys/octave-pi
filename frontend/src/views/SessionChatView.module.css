@@ -202,6 +202,18 @@
   border-color: var(--color-accent);
 }
 
+.pillCluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.pillCluster .latestPill {
+  margin: 0;
+}
+
 .composerArea {
   flex: 0 0 auto;
   position: relative;

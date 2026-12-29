@@ -322,3 +322,78 @@ describe('This page sheet (uiux §1.2)', () => {
   });
 });
 
+
+describe('reopen scroll + transcript top button', () => {
+  // jsdom has no layout: fake a tall transcript and track scrollTop writes,
+  // so we can assert what the view did with the scroller. The scroller only
+  // mounts once the transcript is ready, so attach after first paint.
+  function tallScroller(container: HTMLElement) {
+    const el = container.querySelector('[class*="scrollRegion"]') as HTMLDivElement | null;
+    if (!el) throw new Error('scroller not found');
+    let top = 0;
+    const writes: number[] = [];
+    Object.defineProperty(el, 'clientHeight', { configurable: true, value: 600 });
+    Object.defineProperty(el, 'scrollHeight', { configurable: true, value: 2000 });
+    Object.defineProperty(el, 'scrollTop', {
+      configurable: true,
+      get: () => top,
+      set: (v: number) => {
+        top = v;
+        writes.push(v);
+      },
+    });
+    return { el, writes };
+  }
+
+  function renderReady() {
+    vi.mocked(fetchLatestMessages).mockResolvedValue(latestPage);
+    const view = render(<SessionChatView sessionId="s_1" />);
+    return view;
+  }
+
+  it('re-pins to the newest message when the tab regains visibility', async () => {
+    const { container } = renderReady();
+    await screen.findByText('Hi Alice!');
+    const { writes } = tallScroller(container);
+
+    // Phone/bfcache case: the tab comes back; while following, land on newest.
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(writes.at(-1)).toBe(2000); // == scrollHeight
+  });
+
+  it('offers the top button while reading, and re-pins on tab refocus', async () => {
+    const { container } = renderReady();
+    await screen.findByText('Hi Alice!');
+    const { el, writes } = tallScroller(container);
+
+    // Read history: scroll up.
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event('scroll'));
+    expect(
+      await screen.findByRole('button', { name: 'Jump to the top of the transcript' }),
+    ).toBeDefined();
+
+    // Back to the bottom (following again), then leave and return to the tab.
+    el.scrollTop = 2000;
+    el.dispatchEvent(new Event('scroll'));
+    const before = writes.length;
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(writes.length).toBeGreaterThan(before);
+    expect(writes.at(-1)).toBe(2000); // re-snapped to the newest message
+  });
+
+  it('"top" button jumps to the start of the transcript', async () => {
+    const { container } = renderReady();
+    await screen.findByText('Hi Alice!');
+    const { el } = tallScroller(container);
+
+    el.scrollTop = 0;
+    el.dispatchEvent(new Event('scroll'));
+    const scrolls: Array<Record<string, unknown>> = [];
+    (el as unknown as { scrollTo: (o: object) => void }).scrollTo = (o) => scrolls.push(o);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Jump to the top of the transcript' }),
+    );
+    expect(scrolls).toEqual([{ top: 0, behavior: 'smooth' }]);
+  });
+});

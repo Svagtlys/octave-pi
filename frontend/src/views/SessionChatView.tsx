@@ -662,6 +662,17 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
     el.scrollTop = anchor.top + (el.scrollHeight - anchor.height);
   }, [messages]);
 
+  // Re-open at newest — fresh tab, SPA remount, session switch, ready
+  // transition: whenever the transcript (re)materializes while we are
+  // following, snap to the bottom. The rAF open-effect covers first open;
+  // this catches remounts and data swaps that don't re-run it.
+  useLayoutEffect(() => {
+    if (state !== 'ready') return;
+    const el = scrollRegionRef.current;
+    if (!el || !pinnedRef.current) return;
+    el.scrollTop = el.scrollHeight;
+  }, [state, messages]);
+
   // ---- auto-follow (stick-to-bottom) ------------------------------------
   // Chat convention: while the user sits at the bottom, the view follows
   // new content as it lands — streaming deltas, new rows, image loads,
@@ -680,6 +691,12 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
     if (!el) return;
     if (smooth) void el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
     else el.scrollTop = el.scrollHeight;
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    const el = scrollRegionRef.current;
+    if (!el) return;
+    void el.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
   // Track the user's position inside the transcript scroller. The handler
@@ -706,6 +723,24 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
     openedForRef.current = sessionId;
     requestAnimationFrame(() => scrollToBottom(false));
   }, [state, sessionId, scrollToBottom]);
+
+  // Phone/bfcache case: the tab regains visibility with the scroller where
+  // the browser left it. If we were following (pinned), re-snap to the
+  // bottom so "re-open" always lands on the newest message.
+  useEffect(() => {
+    if (state !== 'ready') return;
+    const refocus = () => {
+      if (document.visibilityState !== 'visible' || !pinnedRef.current) return;
+      const el = scrollRegionRef.current;
+      if (el) el.scrollTop = el.scrollHeight;
+    };
+    document.addEventListener('visibilitychange', refocus);
+    window.addEventListener('focus', refocus);
+    return () => {
+      document.removeEventListener('visibilitychange', refocus);
+      window.removeEventListener('focus', refocus);
+    };
+  }, [state]);
 
   // Follow content growth while pinned. ResizeObserver fires after layout,
   // so the snap lands in the same frame the height changed — one mechanism
@@ -1171,19 +1206,32 @@ export default function SessionChatView({ sessionId }: SessionChatViewProps) {
             )}
               </div>
             </div>
-            {!pinned && newWhileAway && (
-              <button
-                type="button"
-                className={styles.latestPill}
-                aria-label="Jump to the latest messages"
-                title="New content while you were reading — jump to latest"
-                onClick={() => {
-                  setNewWhileAway(false);
-                  scrollToBottom(true);
-                }}
-              >
-                ↓ latest
-              </button>
+            {!pinned && (
+              <div className={styles.pillCluster}>
+                <button
+                  type="button"
+                  className={styles.latestPill}
+                  aria-label="Jump to the top of the transcript"
+                  title="Back to the top — no long scroll up"
+                  onClick={() => scrollToTop()}
+                >
+                  ↑ top
+                </button>
+                {newWhileAway && (
+                  <button
+                    type="button"
+                    className={styles.latestPill}
+                    aria-label="Jump to the latest messages"
+                    title="New content while you were reading — jump to latest"
+                    onClick={() => {
+                      setNewWhileAway(false);
+                      scrollToBottom(true);
+                    }}
+                  >
+                    ↓ latest
+                  </button>
+                )}
+              </div>
             )}
             <div className={styles.composerArea}>
               <div className={styles.voiceRow}>

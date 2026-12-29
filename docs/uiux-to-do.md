@@ -57,6 +57,20 @@
       in the session file but ingest replays text only, so reopened pages
       show no thumbnails (TODO §Chat #2). Thread image blocks through
       `pi_bridge/ingest` + the transcript endpoint (or per-message image URL).
+- [x] **1.7 Pinned drawer dismiss** — on mobile the side pullouts (page-context
+      dock + margin notes) must keep their dismiss reachable while the panel
+      content scrolls; scrolling the side bit used to hide it (reported on
+      the phone). **DONE (ui/drawer-dismiss-pinned):** both panels are now
+      pinned header (+ jot composer in the margin) around a `.body`
+      scroll region — the ✕ survives any scroll depth; 4 component tests.
+- [x] **1.8 Re-open at newest + “↑ top” button** — re-opening a tab (phone,
+      bfcache, SPA remount) used to land wherever the browser left the
+      scroller; it should open on the newest message, and there should be a
+      bottom-reachable “top of transcript” button so you never scroll up
+      long messages by hand. **DONE (ui/reopen-scroll-top):** ready/remount
+      snap-to-bottom while following, re-pin on tab visibility/focus, and a
+      pill cluster above the composer — “↑ top” always while reading history,
+      “↓ latest” when content arrives; 3 new view tests.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 
