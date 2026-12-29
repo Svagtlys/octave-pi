@@ -73,6 +73,21 @@
       snap-to-bottom while following, re-pin on tab visibility/focus, and a
       pill cluster above the composer — “↑ top” always while reading history,
       “↓ latest” when content arrives; 3 new view tests.
+- [x] **1.9 Mobile overflow bug** — on mobile, long messages overflow past
+      the right edge of the screen (reported on the phone). Root cause:
+      `overflow-wrap` on the `.content` wrapper does not inherit, so it never
+      reached the agent markdown blocks — a long unbroken token (URL, code,
+      path) in `.md p/code/li/td/th` spilled the column and turned the
+      transcript into a horizontal scroller; wide tables did the same. **DONE
+      (ui/mobile-overflow-wrap):** every md block gets `overflow-wrap:
+      anywhere` (pre keeps its own overflow-x scroll so code lines scroll
+      rather than wrap), wide tables scroll in place, thinking blocks wrap.
+      *(Note: this item + 1.10 were dropped from the doc by a merge on
+      2026-12-29 — restored here so they can't be lost again.)*
+- [ ] **1.10 Drawer movement** — chat side pull-outs (page-context dock,
+      margin notes) should be movable/positionable when they block the view
+      (phone). The edge tabs now open/close them (1.7); making the panel
+      itself draggable or re-dockable is the remaining piece.
 
 ## 2. Desktop layout (TODO "UI — Desktop layout")
 

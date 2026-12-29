@@ -99,6 +99,7 @@
   white-space: pre-wrap;
   margin-top: 0.3rem;
   color: var(--color-text-muted, #999);
+  overflow-wrap: anywhere; /* long tokens in thinking must not spill the column */
 }
 
 /* ---- attached images (live optimistic previews) ---- */
@@ -186,6 +187,27 @@
 .toolPillErr { color: var(--color-danger, #a33d2f); }
 
 /* markdown body (agent rows) */
+/* Long tokens (URLs, code, paths) must not push the row wider than the
+   column. overflow-wrap does NOT inherit — .content's rule never reached
+   these blocks, so a long agent message could spill the mobile viewport
+   and turn the transcript into a horizontal scroller (reported on the
+   phone). Every md block gets it; pre keeps its own overflow-x scroll,
+   so code lines scroll rather than wrap. */
+.md,
+.md p,
+.md li,
+.md h1,
+.md h2,
+.md h3,
+.md h4,
+.md blockquote,
+.md :not(pre) code,
+.md td,
+.md th {
+  overflow-wrap: anywhere;
+}
+/* Wide tables scroll in place instead of spilling the column. */
+.md table { display: block; max-width: 100%; overflow-x: auto; }
 .md > :first-child { margin-top: 0; }
 .md > :last-child { margin-bottom: 0; }
 .md p { margin: 0.35em 0; }
