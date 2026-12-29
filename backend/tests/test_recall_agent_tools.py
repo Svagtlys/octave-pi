@@ -235,6 +235,21 @@ async def test_delete_agent_requires_owner(recall_env) -> None:
         assert await session.get(Agent, agent_id) is not None
 
 
+async def test_member_cannot_probe_existence(recall_env) -> None:
+    """Review finding 2: a non-owner gets the identical generic gate for an
+    existing agent and a bogus id — no existence enumeration."""
+    await _make_butler()
+    agent_id = await _agent_id(recall_env)
+    for tool, args in (
+        ("delete_agent", {"agent_id": agent_id}),
+        ("delete_agent", {"agent_id": "nope"}),
+        ("update_agent", {"agent_id": "nope", "prompt": "x"}),
+    ):
+        out = await _call(tool, args, owner="member-1")
+        assert "owner-only" in out
+        assert "not found" not in out and "about to delete" not in out
+
+
 async def test_delete_agent_refuses_default(recall_env) -> None:
     await _call("list_agents", {})  # ensure the built-in default row exists
     out = await _call("delete_agent", {"agent_id": "octave-default", "confirmed": True})
