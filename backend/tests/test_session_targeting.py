@@ -28,7 +28,6 @@ from octave.db.models import (
 )
 from octave.recall import server
 
-
 T0 = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
 T1 = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
 
@@ -37,8 +36,9 @@ class FakeRuntime:
     """The slice of PiRuntime the tools touch: supervisor.status, prompt,
     record_user_message. Records every call for assertions."""
 
-    def __init__(self, liveness: str = "live") -> None:
+    def __init__(self, liveness: str = "live", fail_prompt: bool = False) -> None:
         self.liveness = liveness
+        self.fail_prompt = fail_prompt
         self.prompts: list[tuple[str, str]] = []
         self.recorded: list[tuple[str, str, str]] = []
         self.supervisor = SimpleNamespace(
@@ -48,9 +48,13 @@ class FakeRuntime:
         )
 
     async def prompt(self, session_id: str, text: str) -> None:
+        if self.fail_prompt:
+            raise RuntimeError("boom: transport refused")
         self.prompts.append((session_id, text))
 
-    async def record_user_message(self, session_id: str, user_id: str, text: str) -> None:
+    async def record_user_message(
+        self, session_id: str, user_id: str, text: str
+    ) -> None:
         self.recorded.append((session_id, user_id, text))
 
 
@@ -119,7 +123,7 @@ async def env(tmp_path: Path, monkeypatch):
                     session_id="s-transcript",
                     seq=1,
                     kind="user_message",
-                    payload={"text": "did we pick postgres for the ledger?"},
+                    payload={"content": "did we pick postgres for the ledger?"},
                     created_at=T0,
                 ),
                 # Outsider's page: must never surface in owner searches.
@@ -180,7 +184,9 @@ async def test_targeting_tools_registered() -> None:
 
 
 async def test_find_by_title(env) -> None:
-    out = await _call("find_sessions", {"query": "lemonade"}, runtime=FakeRuntime(liveness="live"))
+    out = await _call(
+        "find_sessions", {"query": "lemonade"}, runtime=FakeRuntime(liveness="live")
+    )
     assert "s-title" in out
     assert "Lemonade slot plan" in out
     assert "liveness=live" in out
@@ -269,6 +275,18 @@ async def test_send_empty_message(env) -> None:
     assert "empty" in out
 
 
+async def test_send_missing_session(env) -> None:
+    rt = FakeRuntime()
+    out = await _call(
+        "send_to_session",
+        {"session_id": "does-not-exist", "message": "hello?"},
+        runtime=rt,
+    )
+    assert "no writable session" in out
+    assert "find_sessions" in out
+    assert rt.prompts == []
+
+
 async def test_send_no_runtime_falls_back_to_inbox(env) -> None:
     # s-title has agent Planner → inbox fallback works.
     out = await _call(
@@ -314,14 +332,19 @@ async def test_start_creates_page_assigns_agent_and_delivers(env) -> None:
     assert "agent=Planner" in out
     assert "first turn delivered" in out
     assert rt.prompts == [(sid, "From Planner: brief for the deploy review.")]
-
-    from sqlalchemy import select
+    # The brief must land in the persisted transcript (review F1): without
+    # this the page shows an assistant reply with no prompting turn and
+    # find_sessions can never match the brief itself.
+    brief = "From Planner: brief for the deploy review."
+    assert rt.recorded == [(sid, "owner-1", brief)]
 
     async with env() as s:
         row = await s.get(Session, sid)
         assert row is not None
         assert row.agent_id == "agent-planner"
         assert row.title == "Deploy review"
+        assert row.title_source == "user"  # autonamer must not clobber it
+        assert row.runtime_host == "local"  # no paired device → this server
         # findable immediately afterwards (AM #6 loop closes)
     found = await _call("find_sessions", {"query": "deploy review"}, runtime=rt)
     assert sid in found
@@ -361,3 +384,129 @@ async def test_start_unknown_agent_no_orphan_page(env) -> None:
 async def test_start_empty_message(env) -> None:
     out = await _call("start_session", {"message": "  "}, runtime=FakeRuntime())
     assert "empty" in out
+
+
+# -- start_session: host pinning (review F5/F6) ------------------------------
+
+
+async def _owner_page_count(env) -> int:
+    from sqlalchemy import func, select
+
+    async with env() as s:
+        return await s.scalar(
+            select(func.count(Session.id)).where(
+                Session.created_by_user_id == "owner-1"
+            )
+        )
+
+
+async def test_start_host_unknown_rejected_no_page(env) -> None:
+    before = await _owner_page_count(env)
+    out = await _call(
+        "start_session", {"message": "hi", "host": "ghost-pc"}, runtime=FakeRuntime()
+    )
+    assert "no enabled pi runner named 'ghost-pc'" in out
+    # The hint must name valid runners (review F6: list_agents is the wrong
+    # roster — runners are not agents).
+    assert "valid runners" in out
+    assert "list_agents" not in out
+    assert await _owner_page_count(env) == before
+
+
+async def test_start_host_disabled_rejected_no_page(env) -> None:
+    from octave.db.models import PiRunner
+
+    async with env() as s:
+        s.add(PiRunner(id="r-off", name="thinkbox", enabled=False))
+        await s.commit()
+
+    before = await _owner_page_count(env)
+    out = await _call(
+        "start_session", {"message": "hi", "host": "thinkbox"}, runtime=FakeRuntime()
+    )
+    assert "no enabled pi runner named 'thinkbox'" in out
+    assert await _owner_page_count(env) == before
+
+
+async def test_start_host_persisted(env) -> None:
+    import re
+
+    from octave.db.models import PiRunner
+
+    async with env() as s:
+        s.add(PiRunner(id="r-on", name="thinkbox", enabled=True))
+        await s.commit()
+
+    out = await _call(
+        "start_session", {"message": "hi", "host": "thinkbox"}, runtime=FakeRuntime()
+    )
+    assert "new session started" in out
+    sid = re.search(r"session_id=([0-9a-f]+)", out).group(1)
+    async with env() as s:
+        row = await s.get(Session, sid)
+        assert row.runtime_host == "thinkbox"
+
+
+# -- start_session: prompt failure (review F10) ------------------------------
+
+
+async def test_start_prompt_failure_keeps_page_and_reports(env) -> None:
+    import re
+
+    out = await _call(
+        "start_session", {"message": "hi", "title": "Broken spawn"},
+        runtime=FakeRuntime(fail_prompt=True),
+    )
+    assert "page created" in out
+    assert "first turn failed to deliver" in out
+    assert "boom: transport refused" in out
+    sid = re.search(r"session_id=([0-9a-f]+)", out).group(1)
+    async with env() as s:
+        row = await s.get(Session, sid)
+        assert row is not None  # the page survives a failed first turn
+
+
+# -- find_sessions edge cases (review F8/F10) ---------------------------------
+
+
+async def test_find_excludes_soft_deleted(env) -> None:
+    from datetime import UTC, datetime
+
+    async with env() as s:
+        row = await s.get(Session, "s-title")
+        row.deleted_at = datetime(2026, 12, 30, tzinfo=UTC)
+        await s.commit()
+
+    out = await _call("find_sessions", {"query": "Lemonade slot plan"})
+    assert "s-title" not in out
+
+
+async def test_transcript_window_ignores_old_events(env) -> None:
+    # 25 newer events push the needle-bearing event out of the tail window.
+    from datetime import UTC, timedelta
+
+    async with env() as s:
+        base = datetime(2026, 12, 20, 9, 0, tzinfo=UTC)
+        for i in range(25):
+            s.add(
+                Event(
+                    id=f"ev-noise-{i}",
+                    session_id="s-transcript",
+                    seq=100 + i,
+                    kind="assistant_message",
+                    payload={"content": f"filler line number {i}"},
+                    created_at=base + timedelta(minutes=i),
+                )
+            )
+        await s.commit()
+
+    out = await _call("find_sessions", {"query": "postgres for the"})
+    assert "s-transcript" not in out
+
+
+async def test_transcript_hit_uses_conversation_text(env) -> None:
+    # Message payloads carry a 'content' key; the hit snippet must come from
+    # that text, not a JSON wrapper (review F8).
+    out = await _call("find_sessions", {"query": "postgres for the ledger"})
+    assert "matched in transcript" in out
+    assert '"content"' not in out  # no JSON wrapper in the snippet

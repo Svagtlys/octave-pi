@@ -752,8 +752,9 @@ async def find_sessions(query: str, limit: int = 5) -> str:
         live = _session_liveness(runtime, hit.session_id) if runtime else "?"
         lines.append(
             f"{i}. {hit.title or '(untitled)'} — session_id={hit.session_id}\n"
-            f"   agent={agents.get(hit.agent_id or '', 'unassigned')} · "
-            f"host={hit.runtime_host or 'server'} · liveness={live} · last active {when}\n"
+            "   agent=" + str(agents.get(hit.agent_id or "", "unassigned"))
+            + f" · host={hit.runtime_host or 'server'} · liveness={live}"
+            + f" · last active {when}\n"
             f"   matched in {hit.matched_in}: …{hit.snippet}…"
         )
     return (
@@ -796,11 +797,8 @@ async def send_to_session(session_id: str, message: str) -> str:
             )
         row = await session.get(Session, session_id)
         title = row.title if row else None
-        agent_name = None
         agent_id = None
         if row is not None and row.agent_id:
-            agent = await session.get(Agent, row.agent_id)
-            agent_name = agent.name if agent else None
             agent_id = row.agent_id
 
     runtime = (_app_state() or {}).get("pi_runtime")
@@ -821,9 +819,12 @@ async def send_to_session(session_id: str, message: str) -> str:
                     f"session {session_id!r} has no live runtime and its "
                     "agent vanished — use start_session instead"
                 )
-            msg = await AgentInboxStore(session).send(
-                from_agent=None, to_agent=agent, body=message
-            )
+            try:
+                msg = await AgentInboxStore(session).send(
+                    from_agent=None, to_agent=agent, body=message
+                )
+            except ValueError as exc:
+                return f"inbox fallback failed for {session_id!r}: {exc}"
             await session.commit()
         return (
             f"this channel has no live pi runtime — left in {agent.name}'s "
@@ -859,7 +860,8 @@ async def start_session(
     Use when find_sessions turned up nothing fitting. message is the first
     turn — write it as a self-contained brief (who you are, what you did,
     what you need). title: optional page title; agent_name: which agent to
-    assign (see list_agents); host: pi runner name or omit for this server.
+    assign (see list_agents); host: pi runner name, or omit for auto-routing
+    (the user's paired device if they have one, else this server).
     Returns the session id and a page link the user can open.
     """
     try:
@@ -880,8 +882,20 @@ async def start_session(
     async with ctx["factory"]() as session:
         if host not in (None, "", "server", "local"):
             runner = await RunnerStore(session).get_by_name(host)
-            if runner is None:
-                return f"no pi runner named {host!r} — use a name from list_agents or omit host"
+            if runner is None or not runner.enabled:
+                rows = await RunnerStore(session).list_rows()
+                valid = ", ".join(r.name for r in rows if r.enabled) or "none"
+                return (
+                    f"no enabled pi runner named {host!r} — valid runners: "
+                    f"{valid}; or omit host for the default routing"
+                )
+        else:
+            # Pairing-flow default (mirrors POST /api/sessions): the owner's
+            # dial-in device if they have one, else this server.
+            from octave.db.device_store import DeviceStore
+
+            device = await DeviceStore(session).device_for_user(owner_id)
+            host = device.name if device else None
         store = SessionStore(session)
         participant = await store.get_participant_for_user(owner_id)
         if participant is None:
@@ -893,6 +907,9 @@ async def start_session(
             owner_user_id=owner_id,
             owner_participant_id=participant.id,
             title=title or None,
+            # Creator-supplied title is user-sourced: the autonamer must not
+            # clobber it (same contract as the canonical create route).
+            title_source=("user" if title else None),
             runtime_host=None if host in (None, "server", "local") else host,
             notebook_id=notebook.id,
         )
@@ -905,7 +922,8 @@ async def start_session(
                 agent = await AgentInboxStore(session).resolve(agent_name)
             except AgentNameError as exc:
                 await session.rollback()
-                return f"unknown agent {exc.name!r} — valid: {', '.join(exc.valid) or 'none'}"
+                valid = ", ".join(exc.valid) or "none"
+                return f"unknown agent {exc.name!r} — valid: {valid}"
             await store.set_agent(session_id, agent.id)
             agent_line = agent.name
         await session.commit()
@@ -916,20 +934,27 @@ async def start_session(
         try:
             await runtime.prompt(session_id, message)
             delivered = True
+            # Same contract as send_to_session: the brief must land in the
+            # persisted transcript (best-effort; the page already exists).
+            try:
+                await runtime.record_user_message(session_id, owner_id, message)
+            except Exception:  # noqa: BLE001 - transcript row is best-effort
+                pass
         except Exception as exc:  # noqa: BLE001 - the page exists; report
             return (
                 f"page created (session_id={session_id}) but the first turn "
                 f"failed to deliver: {exc}"
             )
     base = (_app_state() or {}).get("base_url")
-    link = (
-        f"{base.rstrip('/')}/sessions/{session_id}" if base else f"/sessions/{session_id}"
-    )
-    state_line = (
-        "first turn delivered — the chat is live"
-        if delivered
-        else "this channel has no live runtime — the first turn was NOT sent; open the page and send it there"
-    )
+    rel = f"/sessions/{session_id}"
+    link = f"{base.rstrip('/')}{rel}" if base else rel
+    if delivered:
+        state_line = "first turn delivered — the chat is live"
+    else:
+        state_line = (
+            "this channel has no live runtime — the first turn was NOT sent; "
+            "open the page and send it there"
+        )
     return (
         f"new session started: {title or '(untitled)'} (session_id={session_id})\n"
         f"agent={agent_line} · host={host or 'server'} · {state_line}\n"

@@ -56,7 +56,9 @@ class SessionSearchStore:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def search(self, owner_id: str, query: str, *, limit: int = 5) -> list[SessionHit]:
+    async def search(
+        self, owner_id: str, query: str, *, limit: int = 5
+    ) -> list[SessionHit]:
         """Sessions matching ``query`` anywhere in title/summary/transcript.
 
         Ranked title > summary > transcript; within a field, most recently
@@ -76,17 +78,16 @@ class SessionSearchStore:
             Session.created_at,
         ).label("last_activity")
 
-        rows: list[tuple[Session, object]] = (
-            await self._session.execute(
-                select(Session, last_activity)
-                .where(
-                    Session.created_by_user_id == owner_id,
-                    Session.deleted_at.is_(None),
-                )
-                .order_by(last_activity.desc(), Session.id.desc())
-                .limit(CANDIDATE_LIMIT)
+        result = await self._session.execute(
+            select(Session, last_activity)
+            .where(
+                Session.created_by_user_id == owner_id,
+                Session.deleted_at.is_(None),
             )
-        ).all()
+            .order_by(last_activity.desc(), Session.id.desc())
+            .limit(CANDIDATE_LIMIT)
+        )
+        rows = result.all()
 
         hits: list[SessionHit] = []
         for row, activity in rows:
@@ -110,7 +111,9 @@ class SessionSearchStore:
             tail = await self._transcript_tail(row.id)
             if tail and needle.casefold() in tail.casefold():
                 hits.append(
-                    self._hit(row, activity, "transcript", _snippet_around(tail, needle))
+                    self._hit(
+                        row, activity, "transcript", _snippet_around(tail, needle)
+                    )
                 )
         return hits[:limit]
 
@@ -144,11 +147,23 @@ class SessionSearchStore:
         text = "\n".join(p for p in (item.name or "", item.content or "") if p)
         return text or None
 
-    async def _transcript_tail(self, session_id: str) -> str | None:
-        """Newest ``TRANSCRIPT_TAIL_EVENTS`` payloads as one string, or None.
+    def _event_text(self, ev: Event) -> str | None:
+        """Human text for one transcript event.
 
-        JSON-stringified per event so the match works regardless of event
-        kind; the render layer only needs a snippet, not structured text."""
+        Message kinds carry a ``content`` key — prefer the conversation
+        text so hits read like speech, not JSON wrappers; anything else
+        (tool calls, state) falls back to the JSON dump."""
+        payload = ev.payload
+        if isinstance(payload, str):
+            return payload or None
+        if isinstance(payload, dict) and isinstance(payload.get("content"), str):
+            return payload["content"] or None
+        if payload:
+            return json.dumps(payload, ensure_ascii=False)
+        return None
+
+    async def _transcript_tail(self, session_id: str) -> str | None:
+        """Newest ``TRANSCRIPT_TAIL_EVENTS`` as one string, or None."""
         events = (
             (
                 await self._session.execute(
@@ -163,11 +178,5 @@ class SessionSearchStore:
         )
         if not events:
             return None
-        chunks = []
-        for ev in events:
-            payload = ev.payload if isinstance(ev.payload, str) else json.dumps(
-                ev.payload, ensure_ascii=False
-            )
-            if payload:
-                chunks.append(payload)
+        chunks = [text for ev in events if (text := self._event_text(ev))]
         return "\n".join(chunks) or None
