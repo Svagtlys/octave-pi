@@ -187,6 +187,47 @@ const TOOLS = [
       required: ["agent_name"],
     },
   },
+  {
+    name: "find_sessions",
+    description:
+      "Find the user's chat sessions by title, recorded summary, or recent transcript. Each hit shows session id, agent, host, liveness, and a matching snippet. Send into one with send_to_session; if nothing fits, use start_session.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "a few distinctive words (topic, name, decision)" },
+        limit: { type: "number", description: "max results (default 5, capped at 20)" },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "send_to_session",
+    description:
+      "Push a message into one of the user's chat sessions. Live steer if the session is running; respawn-with-message if it was idle or crashed. Self-attribute the text (e.g. start with 'From Planner:') so the human sees who sent it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        session_id: { type: "string", description: "session id from find_sessions or start_session (not invented)" },
+        message: { type: "string", description: "the full text to deliver" },
+      },
+      required: ["session_id", "message"],
+    },
+  },
+  {
+    name: "start_session",
+    description:
+      "Create a NEW chat page and open the conversation in it. Use when find_sessions found nothing fitting. message is the first turn — a self-contained brief (who you are, what you need). Returns the session id and a page link for the user.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        message: { type: "string", description: "the first turn of the new conversation" },
+        title: { type: "string", description: "optional page title" },
+        agent_name: { type: "string", description: "which agent to assign (name from list_agents); omit for unassigned" },
+        host: { type: "string", description: "pi runner name; omit for this server" },
+      },
+      required: ["message"],
+    },
+  },
 ];
 
 async function callTool(name, args) {

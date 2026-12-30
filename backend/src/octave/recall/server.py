@@ -57,8 +57,44 @@ def request_owner(owner: str) -> Iterator[None]:
         _OWNER_CV.reset(token)
 
 
+_APP_STATE_CV: ContextVar[dict[str, Any] | None] = ContextVar(
+    "octave_recall_app_state", default=None
+)
+"""In-app capabilities for in-process callers (AM #6 session targeting):
+``{"pi_runtime": <PiRuntime|None>, "base_url": "https://host/"}``.
+Set by ``request_app_state`` in the recall REST endpoint. stdio mode never
+sets it — tools that need a live pi runtime degrade to inbox delivery."""
+
+
+@contextmanager
+def request_app_state(state: dict[str, Any]) -> Iterator[None]:
+    """Bind app-state capabilities for one in-process recall call."""
+    token = _APP_STATE_CV.set(state)
+    try:
+        yield
+    finally:
+        _APP_STATE_CV.reset(token)
+
+
 def _fail(msg: str) -> str:
     return f"recall error: {msg}"
+
+
+def _app_state() -> dict[str, Any] | None:
+    """The bound app-state capabilities, or None (stdio channel)."""
+    return _APP_STATE_CV.get()
+
+
+def _session_liveness(runtime: Any, session_id: str) -> str | None:
+    """Best-effort liveness value ('live'/'stopped'/…) for one session."""
+    try:
+        sess = runtime.supervisor.status(session_id)
+    except Exception:  # noqa: BLE001 - supervisor not consulted; cosmetic
+        return None
+    if sess is None:
+        return "stopped"
+    value = getattr(getattr(sess, "liveness", None), "value", None)
+    return value or "unknown"
 
 
 async def _ctx() -> dict[str, Any]:
@@ -660,6 +696,245 @@ async def set_focus_mode(on: bool = True, reason: str | None = None) -> str:
     state = "on" if on else "off"
     why = f" (reason shown to the user: {reason!r})" if reason else ""
     return f"focus mode {state} requested{why}; the user can override at any time"
+
+
+# -- session targeting (AM #6): find / push / start chat pages ---------------
+
+
+@mcp.tool()
+async def find_sessions(query: str, limit: int = 5) -> str:
+    """Find the user's chat sessions by title, recorded summary, or recent transcript.
+
+    query: a few distinctive words (a topic, a name, a decision).
+    limit: max results (default 5).
+    Each hit shows its session id, agent, host, liveness, and the matching
+    snippet. Send into one with send_to_session(session_id, message), or open
+    a fresh page with start_session. If nothing matches, start_session is
+    the right move — do not guess ids.
+    """
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+
+    from octave.db.session_search import SessionHit, SessionSearchStore
+
+    async with ctx["factory"]() as session:
+        hits: list[SessionHit] = await SessionSearchStore(session).search(
+            owner_id, query, limit=max(1, min(limit, 20))
+        )
+        agent_ids = {h.agent_id for h in hits if h.agent_id}
+        agents: dict[str, str] = {}
+        if agent_ids:
+            from sqlalchemy import select
+
+            rows = (
+                await session.execute(
+                    select(Agent).where(Agent.id.in_(list(agent_ids)))
+                )
+            ).scalars().all()
+            agents = {a.id: a.name for a in rows}
+
+    runtime = (_app_state() or {}).get("pi_runtime")
+    if not hits:
+        return (
+            f"no sessions matching {query!r} — open a fresh page with "
+            "start_session(message, agent_name=...)"
+        )
+    lines: list[str] = []
+    for i, hit in enumerate(hits, 1):
+        when = (
+            hit.last_activity.strftime("%b %d %H:%M UTC")
+            if hasattr(hit.last_activity, "strftime")
+            else "?"
+        )
+        live = _session_liveness(runtime, hit.session_id) if runtime else "?"
+        lines.append(
+            f"{i}. {hit.title or '(untitled)'} — session_id={hit.session_id}\n"
+            f"   agent={agents.get(hit.agent_id or '', 'unassigned')} · "
+            f"host={hit.runtime_host or 'server'} · liveness={live} · last active {when}\n"
+            f"   matched in {hit.matched_in}: …{hit.snippet}…"
+        )
+    return (
+        "\n\n".join(lines)
+        + "\n\nSend into one with send_to_session(session_id, message); "
+        "or open a fresh page with start_session."
+    )
+
+
+@mcp.tool()
+async def send_to_session(session_id: str, message: str) -> str:
+    """Push a message into one of the user's chat sessions.
+
+    session_id: from find_sessions or start_session (not invented).
+    message: the full text to deliver — self-attribute it (e.g. start with
+    'From Planner:') so the human sees who sent it.
+    If the session is running, this steers it live; if it was idle or
+    crashed, it respawns with your message. The user's Octave UI shows the
+    turn in that chat immediately.
+    """
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+    message = (message or "").strip()
+    if not message:
+        return "send_to_session: message is empty"
+
+    from octave.db.session_store import SessionStore
+
+    # Access guard + title/agent for the reply line (one transaction).
+    async with ctx["factory"]() as session:
+        store = SessionStore(session)
+        verdict = await store.resolve_access(session_id, owner_id)
+        if verdict != "granted":
+            return (
+                f"no writable session {session_id!r} for this user — check "
+                "find_sessions for valid ids"
+            )
+        row = await session.get(Session, session_id)
+        title = row.title if row else None
+        agent_name = None
+        agent_id = None
+        if row is not None and row.agent_id:
+            agent = await session.get(Agent, row.agent_id)
+            agent_name = agent.name if agent else None
+            agent_id = row.agent_id
+
+    runtime = (_app_state() or {}).get("pi_runtime")
+    if runtime is None:
+        # stdio channel: no live pi here. Fall back to the session agent's
+        # inbox so the handoff still lands when that agent next runs.
+        if agent_id is None:
+            return (
+                f"session {session_id!r} has no agent and this channel has "
+                "no live runtime — use start_session instead"
+            )
+        from octave.db.agent_messaging import AgentInboxStore
+
+        async with ctx["factory"]() as session:
+            agent = await session.get(Agent, agent_id)
+            if agent is None:
+                return (
+                    f"session {session_id!r} has no live runtime and its "
+                    "agent vanished — use start_session instead"
+                )
+            msg = await AgentInboxStore(session).send(
+                from_agent=None, to_agent=agent, body=message
+            )
+            await session.commit()
+        return (
+            f"this channel has no live pi runtime — left in {agent.name}'s "
+            f"inbox (id={msg.id}) instead of session {session_id!r}"
+        )
+
+    liveness = _session_liveness(runtime, session_id)
+    try:
+        await runtime.prompt(session_id, message)
+    except Exception as exc:  # noqa: BLE001 - report, don't raise into MCP
+        return f"send_to_session failed for {session_id!r}: {exc}"
+    try:
+        await runtime.record_user_message(session_id, owner_id, message)
+    except Exception:  # noqa: BLE001 - transcript row is best-effort
+        pass
+    mode = (
+        "pushed to a RUNNING session (live steer)"
+        if liveness in ("live", "spawning")
+        else "delivered — the session was not running and respawned with your message"
+    )
+    return f"sent to {title or 'the session'} ({session_id}): {mode}"
+
+
+@mcp.tool()
+async def start_session(
+    message: str,
+    title: str | None = None,
+    agent_name: str | None = None,
+    host: str | None = None,
+) -> str:
+    """Create a NEW chat page and open the conversation in it.
+
+    Use when find_sessions turned up nothing fitting. message is the first
+    turn — write it as a self-contained brief (who you are, what you did,
+    what you need). title: optional page title; agent_name: which agent to
+    assign (see list_agents); host: pi runner name or omit for this server.
+    Returns the session id and a page link the user can open.
+    """
+    try:
+        ctx = await _ctx()
+    except RuntimeError as exc:
+        return _fail(str(exc))
+    owner_id = ctx["owner"]
+    message = (message or "").strip()
+    if not message:
+        return "start_session: message is empty — write the first turn"
+
+    from octave.db.models.notebooks import DEFAULT_NOTEBOOK_NAME
+    from octave.db.notebook_store import NotebookStore
+    from octave.db.runner_store import RunnerStore
+    from octave.db.session_store import SessionStore
+
+    host = (host or "").strip() or None
+    async with ctx["factory"]() as session:
+        if host not in (None, "", "server", "local"):
+            runner = await RunnerStore(session).get_by_name(host)
+            if runner is None:
+                return f"no pi runner named {host!r} — use a name from list_agents or omit host"
+        store = SessionStore(session)
+        participant = await store.get_participant_for_user(owner_id)
+        if participant is None:
+            return "start_session: no participant profile for this user yet"
+        notebook = await NotebookStore(session).default_for_user(
+            owner_id, name=DEFAULT_NOTEBOOK_NAME
+        )
+        row = await store.create_session(
+            owner_user_id=owner_id,
+            owner_participant_id=participant.id,
+            title=title or None,
+            runtime_host=None if host in (None, "server", "local") else host,
+            notebook_id=notebook.id,
+        )
+        session_id = row.id
+        agent_line = "unassigned"
+        if agent_name:
+            from octave.db.agent_messaging import AgentInboxStore, AgentNameError
+
+            try:
+                agent = await AgentInboxStore(session).resolve(agent_name)
+            except AgentNameError as exc:
+                await session.rollback()
+                return f"unknown agent {exc.name!r} — valid: {', '.join(exc.valid) or 'none'}"
+            await store.set_agent(session_id, agent.id)
+            agent_line = agent.name
+        await session.commit()
+
+    runtime = (_app_state() or {}).get("pi_runtime")
+    delivered = False
+    if runtime is not None:
+        try:
+            await runtime.prompt(session_id, message)
+            delivered = True
+        except Exception as exc:  # noqa: BLE001 - the page exists; report
+            return (
+                f"page created (session_id={session_id}) but the first turn "
+                f"failed to deliver: {exc}"
+            )
+    base = (_app_state() or {}).get("base_url")
+    link = (
+        f"{base.rstrip('/')}/sessions/{session_id}" if base else f"/sessions/{session_id}"
+    )
+    state_line = (
+        "first turn delivered — the chat is live"
+        if delivered
+        else "this channel has no live runtime — the first turn was NOT sent; open the page and send it there"
+    )
+    return (
+        f"new session started: {title or '(untitled)'} (session_id={session_id})\n"
+        f"agent={agent_line} · host={host or 'server'} · {state_line}\n"
+        f"page link for the user: {link}"
+    )
 
 
 def main() -> None:
