@@ -35,6 +35,9 @@
 - §1.2 "This page" sheet — header collapses to title + ⋯ at ≤640 px; one
   sheet hosts pin / style / persona / focus (feature/chat-settings-modal,
   5 component tests).
+- Pinned-bar readability in dark mode: SideRail .tab/.sticky now carry explicit var(--color-text) - buttons do not inherit color, so dark mode painted browser-default ink on the dark panel (Momo screenshot, 2026-12-30). SpineNav brand anchored above the scroll body; page lists expand per-notebook on hover; settings row moved to Appendix.
+- Ribbon/pinned chips: stable per-page colors, creation-order sort, no-op on identical refetches (kills the stream-start flash), +5 contract tests.
+- Ledger v1.5: live updates while the page runs (poll + settle on idle); sections mode groups activity by tool with counts; touched files render as a collapsible directory tree (folders first, leaves keep jump links).
 
 ## 1. Mobile UX (top priority)
 
@@ -151,8 +154,9 @@
       line length; composer not pinned to a phone-width column.
 - [ ] **2.3** Hover affordances for touch-origin controls + keyboard
       shortcuts: `n` new page, `/` focus composer, `⌘K` ToC.
-- [ ] **2.4** Ribbon rail (pinned pages) on the right edge at desktop
-      widths instead of the mobile fold.
+- [x] **2.4** Ribbon rail (pinned pages) on the right edge at desktop
+      widths instead of the mobile fold - DONE: SideRail (D5) docks pinned pages
+      + Now in a right column at >=1460px, replacing the floating RibbonRail.
 - [ ] **2.5** Breakpoint audit: Settings/Appendix tables currently stack
       like phone cards on wide screens — give them real table layouts.
 
