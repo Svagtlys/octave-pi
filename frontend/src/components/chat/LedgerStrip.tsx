@@ -49,6 +49,69 @@ function shortTool(it: LedgerItem): string {
   return name.replace(/^mcp__/, '').replace(/__/g, ' / ');
 }
 
+/* ── file tree (sections mode, Momo 2026-12-30) ───────────────────────
+ * Touched files render as a collapsible directory tree instead of a flat
+ * list: one node per path segment, leaves keep their jump link + count. */
+type TreeEntry =
+  | { kind: 'dir'; name: string; path: string; children: TreeEntry[] }
+  | { kind: 'file'; name: string; item: LedgerItem };
+
+function buildFileTree(items: LedgerItem[]): TreeEntry[] {
+  const root: TreeEntry[] = [];
+  const dirs = new Map<string, TreeEntry>();
+
+  const ensureDir = (path: string): TreeEntry[] => {
+    if (!path) return root;
+    const existing = dirs.get(path);
+    if (existing) return (existing as { children: TreeEntry[] }).children;
+    const slash = path.lastIndexOf('/');
+    const parentArr = ensureDir(slash > 0 ? path.slice(0, slash) : '');
+    const entry: TreeEntry = {
+      kind: 'dir',
+      name: path.slice(slash + 1),
+      path,
+      children: [],
+    };
+    dirs.set(path, entry);
+    parentArr.push(entry);
+    return entry.children;
+  };
+
+  for (const it of items) {
+    const p = it.path ?? it.filename ?? 'file';
+    const slash = p.lastIndexOf('/');
+    const dir = slash > 0 ? p.slice(0, slash) : '';
+    ensureDir(dir).push({ kind: 'file', name: p.slice(slash + 1), item: it });
+  }
+
+  const sortLevel = (arr: TreeEntry[]) => {
+    arr.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of arr) if (e.kind === 'dir') sortLevel(e.children);
+  };
+  sortLevel(root);
+  // directories first at every level — the eye scans folders, then files
+  const order = (arr: TreeEntry[]) => {
+    for (let i = arr.length - 1; i >= 0; i--) {
+      if (arr[i].kind === 'dir') {
+        const [d] = arr.splice(i, 1);
+        arr.unshift(d);
+      }
+    }
+    for (const e of arr) if (e.kind === 'dir') order(e.children);
+  };
+  order(root);
+  return root;
+}
+
+function countLeafFiles(entries: TreeEntry[]): number {
+  let n = 0;
+  for (const e of entries) {
+    if (e.kind === 'file') n += 1;
+    else n += countLeafFiles(e.children);
+  }
+  return n;
+}
+
 export default function LedgerStrip({ sessionId }: { sessionId: string }) {
   const [items, setItems] = useState<LedgerItem[] | null>(null);
   const [mode, setMode] = useState<Mode>(() => {
@@ -152,6 +215,10 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
     );
   }, [activity]);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+
+  // Sections mode: touched files as a directory tree (folders collapsible).
+  const fileTree = useMemo(() => buildFileTree(touched), [touched]);
+  const [closedDirs, setClosedDirs] = useState<Record<string, boolean>>({});
   const isEmpty = items !== null && items.length === 0;
 
   // A file row: thumbnail (click → lightbox) + a jump badge (→ transcript).
@@ -264,7 +331,9 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
   };
 
   // A file the agent wrote/edited (path-only, from write/edit tool args).
-  const TouchedRow = ({ it }: { it: LedgerItem }) => {
+  // In the tree, `name` is the leaf basename — the folders above it carry
+  // the rest of the path.
+  const TouchedRow = ({ it, name }: { it: LedgerItem; name?: string }) => {
     const n = it.count ?? 1;
     const hint = it.deleted ? 'deleted' : n > 1 ? `edited ×${n}` : 'edited';
     return (
@@ -279,12 +348,42 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
           {it.deleted ? '🗑' : '✎'}
         </span>
         <span className={`${styles.actName} ${it.deleted ? styles.deleted : ''}`}>
-          {it.path ?? it.filename}
+          {name ?? it.path ?? it.filename}
         </span>
         <span className={`${styles.jumpHint} ${it.deleted ? styles.deleted : ''}`}>{hint}</span>
       </button>
     );
   };
+
+  // Recursive tree level; depth>0 gets the guide-line indent.
+  const TreeLevel = ({ entries, depth = 0 }: { entries: TreeEntry[]; depth?: number }) => (
+    <div className={depth > 0 ? styles.treeKids : undefined}>
+      {entries.map((e) => {
+        if (e.kind === 'file') {
+          return <TouchedRow key={e.item.id} it={e.item} name={e.name} />;
+        }
+        const closed = Boolean(closedDirs[e.path]);
+        return (
+          <div key={e.path}>
+            <button
+              type="button"
+              className={styles.treeDirHead}
+              aria-expanded={!closed}
+              title={`${e.name} — ${countLeafFiles(e.children)} file(s)`}
+              onClick={() => setClosedDirs((m) => ({ ...m, [e.path]: !closed }))}
+            >
+              <span className={styles.chev} aria-hidden="true">
+                {closed ? '▸' : '▾'}
+              </span>
+              <span className={styles.actName}>{e.name}</span>
+              <span className={styles.groupCount}>{countLeafFiles(e.children)}</span>
+            </button>
+            {!closed && <TreeLevel entries={e.children} depth={depth + 1} />}
+          </div>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className={styles.wrap}>
@@ -361,9 +460,7 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
               )}
               {touched.length > 0 && (
                 <div className={styles.actList}>
-                  {touched.map((it) => (
-                    <TouchedRow key={it.id} it={it} />
-                  ))}
+                  <TreeLevel entries={fileTree} />
                 </div>
               )}
             </>
