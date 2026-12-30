@@ -148,3 +148,21 @@ export async function bootstrap(input: {
 export async function logout(): Promise<void> {
   await post('/api/auth/logout');
 }
+
+// --- Lemonade slot status (sidebar inference indicator) ---------------------
+
+export type LemonadeSlot = {
+  id: number;
+  state: "idle" | "prompt-eval" | "generating";
+  task?: number | null;
+  prompt_done: number;
+  prompt_total: number;
+  gen_decoded: number;
+  gen_remain?: number | null;
+};
+
+export type LemonadeSlotsResponse = { ts: string; slots: LemonadeSlot[] };
+
+export async function fetchLemonadeSlots(): Promise<LemonadeSlotsResponse> {
+  return get<LemonadeSlotsResponse>("/api/lemonade/slots");
+}
