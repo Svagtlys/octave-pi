@@ -18,6 +18,11 @@ import { useShellChrome } from '../layout/ShellChrome';
 import FileLightbox from './FileLightbox';
 import styles from './LedgerStrip.module.css';
 
+/** A run can last minutes; the server mirrors tool rows as they commit.
+ *  Polling this often while the page is running is cheap (one small list
+ *  query) and keeps the ledger live instead of refresh-button-only. */
+const LIVE_POLL_MS = 3000;
+
 type Mode = 'sections' | 'timeline';
 const MODE_KEY = 'octave.ledgerMode';
 
@@ -58,7 +63,8 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const { requestJump } = useShellChrome();
+  const { requestJump, pageRun } = useShellChrome();
+  const [running] = pageRun;
 
   const setViewMode = (m: Mode) => {
     setMode(m);
@@ -101,6 +107,22 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
     return () => window.removeEventListener(LEDGER_EVENT, refetch);
   }, [loadSettled]);
 
+  // Live updates while the page runs (Momo 2026-12-30): tool calls and
+  // mirrored files land mid-turn, long after the post-send settle — poll
+  // until the run ends. Final settle fetch on the running -> idle edge
+  // catches the last committed rows.
+  const prevRunningRef = useRef(running);
+  useEffect(() => {
+    if (!running) return;
+    const t = window.setInterval(load, LIVE_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [running, load]);
+  useEffect(() => {
+    const was = prevRunningRef.current;
+    prevRunningRef.current = running;
+    if (was && !running) loadSettled();
+  }, [running, loadSettled]);
+
   const { files, touched, activity } = useMemo(() => {
     const list = items ?? [];
     return {
@@ -114,6 +136,22 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
     if (seq != null) requestJump(seq);
   };
 
+  // Sections mode groups Activity by tool (Momo 2026-12-30): long
+  // log-chats repeat a handful of tools — one header per tool with a
+  // count, collapsed by default once it grows past a few rows.
+  const activityGroups = useMemo(() => {
+    const byTool = new Map<string, LedgerItem[]>();
+    for (const it of activity) {
+      const key = shortTool(it);
+      const arr = byTool.get(key);
+      if (arr) arr.push(it);
+      else byTool.set(key, [it]);
+    }
+    return [...byTool.entries()].sort(
+      (a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]),
+    );
+  }, [activity]);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const isEmpty = items !== null && items.length === 0;
 
   // A file row: thumbnail (click → lightbox) + a jump badge (→ transcript).
@@ -157,7 +195,7 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
     );
   };
 
-  const ActivityRow = ({ it }: { it: LedgerItem }) => {
+  const ActivityRow = ({ it, showName = true }: { it: LedgerItem; showName?: boolean }) => {
     const [open, setOpen] = useState(false);
     const hasDetail = Boolean(it.arguments) || it.output != null;
     return (
@@ -166,9 +204,11 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
           <span className={styles.glyph} aria-hidden="true">
             ⚙
           </span>
-          <span className={`${styles.actName} ${it.is_error ? styles.errText : ''}`} title={shortTool(it)}>
-            {shortTool(it)}
-          </span>
+          {showName && (
+            <span className={`${styles.actName} ${it.is_error ? styles.errText : ''}`} title={shortTool(it)}>
+              {shortTool(it)}
+            </span>
+          )}
           {it.is_error && <span className={styles.errTag}>failed</span>}
           {hasDetail && (
             <button
@@ -332,9 +372,43 @@ export default function LedgerStrip({ sessionId }: { sessionId: string }) {
             <>
               <div className={styles.sect}>Activity · {activity.length}</div>
               <div className={styles.actList}>
-                {activity.map((it) => (
-                  <ActivityRow key={it.id} it={it} />
-                ))}
+                {activityGroups.map(([name, group]) => {
+                  const isOpen = openGroups[name] ?? group.length <= 3;
+                  return (
+                    <div key={name} className={styles.group}>
+                      <button
+                        type="button"
+                        className={styles.groupHead}
+                        aria-expanded={isOpen}
+                        title={isOpen ? `Collapse ${name}` : `Expand ${name} (${group.length})`}
+                        onClick={() =>
+                          setOpenGroups((m) => ({ ...m, [name]: !isOpen }))
+                        }
+                      >
+                        <span className={styles.glyph} aria-hidden="true">
+                          ⚙
+                        </span>
+                        <span className={styles.actName}>{name}</span>
+                        {group.some((it) => it.is_error) && (
+                          <span className={styles.errTag}>failed</span>
+                        )}
+                        {group.length > 1 && (
+                          <span className={styles.groupCount}>×{group.length}</span>
+                        )}
+                        <span className={styles.chev} aria-hidden="true">
+                          {isOpen ? '▾' : '▸'}
+                        </span>
+                      </button>
+                      {isOpen && (
+                        <div className={styles.groupBody}>
+                          {group.map((it) => (
+                            <ActivityRow key={it.id} it={it} showName={false} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </>
           )}

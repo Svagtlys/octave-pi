@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { fetchNotebooks, type NotebookSummary } from '../../lib/api/notebooks';
 import ThemeToggle from './ThemeToggle';
@@ -12,6 +12,7 @@ import styles from './SpineNav.module.css';
 export default function SpineNav() {
   const [notebooks, setNotebooks] = useState<NotebookSummary[] | null>(null);
   const [pinned, setPinned] = useState(false);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const path = useRouterState({ select: (s) => s.location.pathname });
 
@@ -48,9 +49,21 @@ export default function SpineNav() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Re-opening the ToC (Ctrl/⌘+K) starts from the top — a scrolled-down
+  // list must not greet you mid-page.
+  useEffect(() => {
+    if (pinned) bodyRef.current?.scrollTo({ top: 0 });
+  }, [pinned]);
+
   const mod = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
     ? '⌘'
     : 'Ctrl';
+
+  // Which page is open right now — its notebook section stays expanded so
+  // the list never hides where you are; pages under every OTHER notebook
+  // stay tucked until that section is hovered (Momo 2026-12-30, "reduce
+  // scrolling").
+  const activeSessionId = /^\/sessions\/([^/]+)/.exec(path)?.[1] ?? null;
 
   if (!visible) return null;
 
@@ -58,7 +71,12 @@ export default function SpineNav() {
     <nav
       className={`${styles.nav} ${pinned ? styles.navOpen : ''}`}
       aria-label="Table of contents"
+      onMouseEnter={() => bodyRef.current?.scrollTo({ top: 0 })}
     >
+      {/* The brand sits OUTSIDE the scroll body (Momo 2026-12-30): the rail
+          used to be one scroll container, so a re-opened list could greet
+          you with OCTAVE shifted up. Now the mark is anchored and all
+          growth/scrolling lives in the body below it. */}
       <button
         type="button"
         className={styles.brand}
@@ -69,8 +87,13 @@ export default function SpineNav() {
         <span className={styles.brandWord}>Octave</span>
       </button>
 
-      {(notebooks ?? []).slice(0, 6).map((nb, i) => (
-        <div key={nb.id}>
+      <div className={styles.body} ref={bodyRef}>
+      {(notebooks ?? []).slice(0, 6).map((nb, i) => {
+        const nbActive = activeSessionId
+          ? nb.recent_pages.some((pg) => pg.id === activeSessionId)
+          : false;
+        return (
+          <div key={nb.id} className={`${styles.nb} ${nbActive ? styles.nbActive : ''}`}>
           <button
             type="button"
             className={`${styles.item} ${path === `/n/${nb.id}` ? styles.itemActive : ''}`}
@@ -94,8 +117,9 @@ export default function SpineNav() {
               </button>
             ))}
           </div>
-        </div>
-      ))}
+          </div>
+        );
+      })}
 
       <button
         type="button"
@@ -116,39 +140,8 @@ export default function SpineNav() {
           padding: '0 10px',
         }}
       >
-        <button
-          type="button"
-          onClick={() => void navigate({ to: '/settings' })}
-          title="Settings"
-          aria-label="Settings"
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 7,
-            fontSize: '0.8rem',
-            color: 'var(--color-text-dim)',
-            background: 'transparent',
-            border: 'none',
-            cursor: 'pointer',
-            padding: '4px 2px',
-          }}
-        >
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <circle cx="12" cy="12" r="3" />
-            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-          </svg>
-          <span className={styles.lab}>Settings</span>
-        </button>
+        {/* Appendix is the settings home (Momo 2026-12-30): the gear
+            row went — only the quick theme switch stays on the spine. */}
         <span style={{ flex: 1 }} />
         <ThemeToggle
           style={{
@@ -169,6 +162,7 @@ export default function SpineNav() {
       <div className={styles.foot}>
         <span className={styles.kbd}>{mod}</span> <span className={styles.kbd}>K</span> pins ·{' '}
         <span className={styles.kbd}>Esc</span> tucks
+      </div>
       </div>
     </nav>
   );

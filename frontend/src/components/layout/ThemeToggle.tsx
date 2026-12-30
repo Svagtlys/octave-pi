@@ -2,7 +2,7 @@
 // <html data-theme> via lib/theme.ts, and persists the mode. Icons use
 // currentColor so the glyph follows the theme with no extra wiring. Lives in
 // the always-mounted SpineNav rail so it's reachable from any page.
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { getThemeMode, setThemeMode, type ThemeMode } from '../../lib/theme';
 
 const NEXT: Record<ThemeMode, ThemeMode> = {
@@ -57,7 +57,7 @@ export default function ThemeToggle({
   style,
 }: {
   className?: string;
-  style?: React.CSSProperties;
+  style?: CSSProperties;
 }) {
   const [mode, setMode] = useState<ThemeMode>(() => getThemeMode());
   return (

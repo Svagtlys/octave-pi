@@ -124,6 +124,32 @@
   margin: 12px 0 6px;
 }
 .actList { display: flex; flex-direction: column; gap: 2px; }
+
+/* Sections mode: activity grouped by tool (collapsible, count badge). */
+.group { margin-bottom: 4px; }
+.groupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 5px 6px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  text-align: left;
+}
+.groupHead:hover { background: var(--color-accent-soft); }
+.groupCount {
+  flex: none;
+  font-size: 0.68rem;
+  color: var(--color-text-dim);
+}
+.chev { margin-left: auto; flex: none; font-size: 0.7rem; color: var(--color-text-dim); }
+.groupBody { display: flex; flex-direction: column; gap: 2px; padding-left: 14px; }
 .actRow {
   display: flex;
   align-items: center;
