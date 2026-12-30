@@ -115,6 +115,7 @@ function Desk({ children }: { children?: ReactNode }) {
           open={marginOpen}
           onClose={() => setMarginOpen(false)}
           onToggle={() => setMarginOpen(!marginOpen)}
+          setOpen={(v) => setMarginOpen(v)}
         />
       </Furniture>
 
@@ -135,6 +136,7 @@ function Desk({ children }: { children?: ReactNode }) {
             open={dockOpen}
             onClose={() => setDockOpen(false)}
             onToggle={() => setDockOpen(!dockOpen)}
+            setOpen={(v) => setDockOpen(v)}
           />
         </Furniture>
       )}

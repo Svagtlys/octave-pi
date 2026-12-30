@@ -1,8 +1,10 @@
+import { useRef } from 'react';
 import { DotsIcon, XIcon } from '../ui/icons';
 import { useConversations } from '../../lib/api/useConversations';
 import { useShellChrome } from '../layout/ShellChrome';
 import { useMedia } from '../../lib/useMedia';
 import { useDrawerResize } from '../../lib/drawerResize';
+import { useDrawerPull } from '../../lib/drawerPull';
 import LedgerStrip from './LedgerStrip';
 import styles from './ContextDock.module.css';
 
@@ -18,6 +20,7 @@ export default function ContextDock({
   open,
   onClose,
   onToggle,
+  setOpen,
 }: {
   sessionId: string;
   /** Drawer state below the dock breakpoint (ignored when docked). */
@@ -25,6 +28,8 @@ export default function ContextDock({
   onClose: () => void;
   /** The pull-out tab toggles the drawer from either state. */
   onToggle: () => void;
+  /** Set an explicit open/closed state (pull gesture commits). */
+  setOpen: (open: boolean) => void;
 }) {
   const { pageRun } = useShellChrome();
   // uiux §1.10 — in overlay (phone) mode the drawer can be squeezed from
@@ -36,6 +41,15 @@ export default function ContextDock({
     'page context drawer',
     overlay,
   );
+  // Pull the tab to open/close (Momo 2026-12-29); taps fall through to onClick.
+  const unitRef = useRef<HTMLDivElement>(null);
+  const pull = useDrawerPull({
+    side: 'right',
+    enabled: overlay,
+    isOpen: open,
+    setOpen,
+    unitRef,
+  });
   const conversations = useConversations();
   const session = conversations.sessions.find((c) => c.id === sessionId);
   const [running, connected] = pageRun;
@@ -44,7 +58,7 @@ export default function ContextDock({
     /* Drawer + pull-out tab are one sliding unit: the tab sits at the
        unit's leading edge, so it rides the drawer across the screen
        instead of covering its content (Momo 2026-12-29). */
-    <div className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
+    <div ref={unitRef} className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
       <button
         type="button"
         className={styles.edgeTab}
@@ -52,6 +66,7 @@ export default function ContextDock({
         aria-expanded={open}
         title={open ? 'Close the page-context drawer' : 'Open the page-context drawer'}
         onClick={onToggle}
+        onPointerDown={pull.onPointerDown}
       >
         <DotsIcon /> page
       </button>

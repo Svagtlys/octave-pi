@@ -319,13 +319,24 @@ async def device_recall(
         "get_agent_result": recall.get_agent_result,
         "send_agent_message": recall.send_agent_message,
         "read_agent_inbox": recall.read_agent_inbox,
+        "find_sessions": recall.find_sessions,
+        "send_to_session": recall.send_to_session,
+        "start_session": recall.start_session,
     }.get(body.tool)
     if fn is None:
         raise HTTPException(
             status_code=404, detail=f"unknown recall tool: {body.tool!r}"
         )
     try:
-        with recall.request_owner(row.user_id):
+        with recall.request_owner(row.user_id), recall.request_app_state(
+            {
+                # AM #6 session targeting: live push / spawn-on-demand via
+                # the same runtime seam automations use; base_url for the
+                # page link returned to agents.
+                "pi_runtime": getattr(request.app.state, "pi_runtime", None),
+                "base_url": str(request.base_url),
+            }
+        ):
             result = await fn(**body.args)
     except TypeError as exc:
         raise HTTPException(status_code=400, detail=f"bad arguments: {exc}") from exc

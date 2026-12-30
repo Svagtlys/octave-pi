@@ -64,6 +64,8 @@
     font-size: 0.68rem;
     padding: 10px 6px;
     cursor: pointer;
+    touch-action: none; /* drag handle — see MarginNotesPanel (Momo 2026-12-29) */
+    user-select: none;
     writing-mode: vertical-rl;
     letter-spacing: 0.1em;
     border-radius: 0 4px 4px 0;

@@ -370,7 +370,7 @@ describe('reopen scroll + transcript top button', () => {
     el.scrollTop = 0;
     el.dispatchEvent(new Event('scroll'));
     expect(
-      await screen.findByRole('button', { name: 'Jump to the top of the transcript' }),
+      await screen.findByRole('button', { name: 'Jump to the top of the current message' }),
     ).toBeDefined();
 
     // Back to the bottom (following again), then leave and return to the tab.
@@ -382,18 +382,31 @@ describe('reopen scroll + transcript top button', () => {
     expect(writes.at(-1)).toBe(2000); // re-snapped to the newest message
   });
 
-  it('"top" button jumps to the start of the transcript', async () => {
+  it('"top" button jumps to the start of the message being read', async () => {
     const { container } = renderReady();
     await screen.findByText('Hi Alice!');
     const { el } = tallScroller(container);
 
-    el.scrollTop = 0;
+    // Fake row positions in content coordinates: message A starts at 1000,
+    // message B (the long one being read) at 1400. Viewport (600px) sits at
+    // scrollTop 1200, so its centre line (1500) falls inside message B.
+    const rows = Array.from(el.querySelectorAll('[data-seq]')) as HTMLElement[];
+    expect(rows).toHaveLength(2);
+    [1000, 1400].forEach((contentTop, i) => {
+      Object.defineProperty(rows[i], 'getBoundingClientRect', {
+        value: () => ({ top: contentTop - el.scrollTop }),
+        configurable: true,
+      });
+    });
+
+    el.scrollTop = 1200;
     el.dispatchEvent(new Event('scroll'));
     const scrolls: Array<Record<string, unknown>> = [];
     (el as unknown as { scrollTo: (o: object) => void }).scrollTo = (o) => scrolls.push(o);
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Jump to the top of the transcript' }),
+      await screen.findByRole('button', { name: 'Jump to the top of the current message' }),
     );
-    expect(scrolls).toEqual([{ top: 0, behavior: 'smooth' }]);
+    // Top of message B (1400) with an 8px breathing gap — NOT the chat top.
+    expect(scrolls).toEqual([{ top: 1392, behavior: 'smooth' }]);
   });
 });

@@ -64,6 +64,9 @@
     font-size: 0.68rem;
     padding: 10px 6px;
     cursor: pointer;
+    touch-action: none; /* the tab is a drag handle: don't let vertical page
+                          scroll steal a horizontal pull (Momo 2026-12-29) */
+    user-select: none;
     writing-mode: vertical-rl;
     letter-spacing: 0.1em;
     border-radius: 4px 0 0 4px;

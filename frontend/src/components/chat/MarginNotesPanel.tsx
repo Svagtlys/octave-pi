@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -10,6 +10,7 @@ import {
 import { useShellChrome } from '../layout/ShellChrome';
 import { useMedia } from '../../lib/useMedia';
 import { useDrawerResize } from '../../lib/drawerResize';
+import { useDrawerPull } from '../../lib/drawerPull';
 import { PencilIcon } from '../ui/icons';
 import styles from './MarginNotesPanel.module.css';
 
@@ -25,6 +26,7 @@ export default function MarginNotesPanel({
   open,
   onClose,
   onToggle,
+  setOpen,
 }: {
   sessionId: string | null;
   /** Drawer state below the docking breakpoint (ignored when docked). */
@@ -32,6 +34,8 @@ export default function MarginNotesPanel({
   onClose: () => void;
   /** The pull-out tab toggles the drawer from either state. */
   onToggle: () => void;
+  /** Set an explicit open/closed state (pull gesture commits). */
+  setOpen: (open: boolean) => void;
 }) {
   const { cited, toggleCite, marginVersion, requestJump } = useShellChrome();
   // uiux §1.10 — squeeze the drawer from its inner edge (left side) rather
@@ -43,6 +47,16 @@ export default function MarginNotesPanel({
     'margin notes drawer',
     overlay,
   );
+  // Pull the tab to open/close: the drawer follows the finger, snaps on
+  // release (Momo 2026-12-29). Taps still fall through to the tab's onClick.
+  const unitRef = useRef<HTMLDivElement>(null);
+  const pull = useDrawerPull({
+    side: 'left',
+    enabled: overlay,
+    isOpen: open,
+    setOpen,
+    unitRef,
+  });
   const [notes, setNotes] = useState<MarginNoteT[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -89,7 +103,7 @@ export default function MarginNotesPanel({
     /* Drawer + pull-out tab are one sliding unit: the tab sits at the
        unit's leading edge, so it rides the drawer across the screen
        instead of covering its content (Momo 2026-12-29). */
-    <div className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
+    <div ref={unitRef} className={`${styles.unit} ${open ? styles.unitOpen : ''}`}>
       <button
         type="button"
         className={styles.edgeTab}
@@ -97,6 +111,7 @@ export default function MarginNotesPanel({
         aria-expanded={open}
         title={open ? 'Close the margin drawer' : 'Open the margin drawer'}
         onClick={onToggle}
+        onPointerDown={pull.onPointerDown}
       >
         <PencilIcon /> margin
       </button>
