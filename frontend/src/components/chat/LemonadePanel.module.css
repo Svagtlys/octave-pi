@@ -1,0 +1,119 @@
+.wrap {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--color-text-dim);
+}
+
+.ts {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.err,
+.empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--color-text-dim);
+}
+
+.err { color: var(--color-danger, #b3423a); }
+
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1.2rem 5.4rem minmax(3rem, 6rem) 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  border-radius: var(--radius-sm);
+  padding: 3px 6px;
+}
+
+.row.mine { background: var(--color-accent-soft); }
+
+.id { color: var(--color-text-dim); font-variant-numeric: tabular-nums; }
+
+.state {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-border);
+  color: var(--color-text-dim);
+  white-space: nowrap;
+}
+
+.state.busy {
+  background: var(--color-accent-soft);
+  color: var(--color-accent, #2b6cb0);
+  font-weight: 600;
+}
+
+.bar {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--color-border);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-accent, #2b6cb0);
+  transition: width 0.6s ease;
+}
+
+.fill.pulse { animation: lp-pulse 1.2s ease-in-out infinite; }
+
+@keyframes lp-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+
+.meta {
+  color: var(--color-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-accent, #2b6cb0);
+  color: #fff;
+}
+
+.ambig {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--color-text-dim);
+  font-style: italic;
+}

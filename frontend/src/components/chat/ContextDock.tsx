@@ -6,6 +6,7 @@ import { useMedia } from '../../lib/useMedia';
 import { useDrawerResize } from '../../lib/drawerResize';
 import { useDrawerPull } from '../../lib/drawerPull';
 import LedgerStrip from './LedgerStrip';
+import LemonadePanel from './LemonadePanel';
 import styles from './ContextDock.module.css';
 
 /**
@@ -105,6 +106,8 @@ export default function ContextDock({
           <span>{session ? new Date(session.last_activity).toLocaleString() : '—'}</span>
         </div>
       </div>
+
+      <LemonadePanel running={running} />
 
       <LedgerStrip sessionId={sessionId} />
 
