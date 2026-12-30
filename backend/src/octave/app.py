@@ -15,6 +15,7 @@ from octave.routes.devices import ws_router as pi_host_ws_router
 from octave.routes.files import router as files_router
 from octave.routes.frontend import mount_frontend
 from octave.routes.health import router as health_router
+from octave.routes.lemonade import router as lemonade_router
 from octave.routes.mcp_servers import router as mcp_servers_router
 from octave.routes.notebooks import router as notebooks_router
 from octave.routes.oidc import router as oidc_router
@@ -64,6 +65,7 @@ app.add_middleware(LogRequestMiddleware)
 
 # Routes
 app.include_router(health_router, prefix="/api")
+app.include_router(lemonade_router, prefix="/api")
 app.include_router(auth_router, prefix="/api")
 app.include_router(oidc_router, prefix="/api")
 app.include_router(agents_router, prefix="/api")
