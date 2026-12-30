@@ -9,6 +9,13 @@
 
 ## 0. Recently shipped (context, not to-do)
 
+- Drawer tab **pull gesture**: drag the edge tab and the drawer follows the
+  finger in real time, snapping open/closed on release — past the midpoint,
+  or by flick if fast; taps under slop still toggle (keyboard/AT intact).
+  Both drawers share `useDrawerPull` (2026-12-29, develop f327c9d).
+- “↑ top” refined: jumps to the start of the **message being read** (row at
+  the viewport centre line), not the top of the loaded chat — so a long LLM
+  reply can be re-read from its first line (2026-12-29, develop bd9b4fe).
 - One-finger scroll fixed: session pages no longer hijack phone scroll
   (2027-01-08). Watch for regressions in the sticky-composer /
   in-page-scroll pair.
@@ -163,6 +170,21 @@
       strokes persist as first-class ledger annotations (not flattened
       pixels) and flow back into the model's context as image + annotation
       set.
+- [ ] **3.5 Turn structure: stop merging a turn into one blob** (Momo
+      2026-12-30). Today `persist.py` writes ALL of an agent turn's text
+      as ONE `assistant_message` at `agent_settled`, and the tool calls in
+      between render as small collapsed pills — so a multi-tool turn reads
+      as one long run-on monologue ("Checking X: ok got X, checking y: …
+      final answer", segments joined with no break). Two halves: (a)
+      **data** — persist each assistant text segment as its own row,
+      interleaved with `tool_call`/`tool_result` rows in seq order; old
+      sessions keep their single blob, so the renderer must handle both
+      shapes. (b) **UI** — render a turn as an ordered block sequence:
+      segment → visible tool card (name + status badge, expandable
+      args/output) → next segment → … → final segment, so the model's work
+      is legible instead of hidden in a wall of text. Supersedes/absorbs
+      10.6 (unpaired rows) and 3.2 (status badges); depends on 10.5 (events
+      exposed with pairing fields).
 
 ## 4. Voice I/O (TODO §Voice, roadmap #11)
 
