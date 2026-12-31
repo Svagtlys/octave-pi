@@ -1,55 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { attributeSlots, pickPageSlot } from './LemonadePanel';
-import type { LemonadeSlot } from '../../lib/api/client';
+import { slotsForRun } from './LemonadePanel';
+import type { ProxyCompletion } from '../../lib/api/client';
 
-function slot(
-  id: number,
-  state: LemonadeSlot['state'],
-  task: number | null,
-  prompt_total = 0,
-): LemonadeSlot {
-  return { id, state, task, prompt_done: 0, prompt_total, gen_decoded: 0 };
-}
+const c = (ts: number, slot_id: number): ProxyCompletion => ({ ts, slot_id });
 
-describe('attributeSlots (§12.1 session→slot mapping)', () => {
-  it('flags a busy slot whose task id changed since the idle baseline', () => {
-    const baseline = new Map<number, number | null>([
-      [0, 100],
-      [1, 200],
-    ]);
-    const slots = [slot(0, 'generating', 300), slot(1, 'prompt-eval', 200)];
-    expect(attributeSlots(slots, baseline)).toEqual([0]);
+describe('slotsForRun (§12.1 — exact slot via x_lemonade_context)', () => {
+  it('returns the single slot that served this run', () => {
+    expect(slotsForRun([c(1, 0), c(2, 0)])).toEqual([0]);
   });
 
-  it('ignores a busy slot still on its pre-run task (stale/embedding work)', () => {
-    const baseline = new Map<number, number | null>([[0, 100]]);
-    expect(attributeSlots([slot(0, 'generating', 100)], baseline)).toEqual([]);
+  it('keeps every distinct slot when runs overlapped', () => {
+    expect(slotsForRun([c(1, 2), c(1.5, 3), c(2, 2)])).toEqual([2, 3]);
   });
 
-  it('ignores idle slots even with a fresh task id', () => {
-    const baseline = new Map<number, number | null>([[0, 100]]);
-    expect(attributeSlots([slot(0, 'idle', 999)], baseline)).toEqual([]);
+  it('returns nothing when the proxy saw no completions this run', () => {
+    expect(slotsForRun([])).toEqual([]);
   });
 
-  it('ignores busy slots with no task id to compare', () => {
-    const baseline = new Map<number, number | null>([[0, 100]]);
-    expect(attributeSlots([slot(0, 'generating', null)], baseline)).toEqual([]);
-  });
-});
-
-describe('pickPageSlot — this page only (Momo 2026-12-30)', () => {
-  it('picks the largest-prompt candidate (chat beat utility calls)', () => {
-    const slots = [slot(0, 'generating', 300, 50779), slot(2, 'prompt-eval', 301, 214)];
-    expect(pickPageSlot(slots, [0, 2])?.id).toBe(0);
-  });
-
-  it('returns null with no candidates (nothing to show, no guessing)', () => {
-    const slots = [slot(0, 'idle', null)];
-    expect(pickPageSlot(slots, [])).toBeNull();
-  });
-
-  it('breaks prompt-size ties by slot id (stable across polls)', () => {
-    const slots = [slot(3, 'generating', 1, 500), slot(1, 'generating', 2, 500)];
-    expect(pickPageSlot(slots, [3, 1])?.id).toBe(1);
+  it('preserves first-seen order (stable rendering)', () => {
+    expect(slotsForRun([c(1, 3), c(2, 1)])).toEqual([3, 1]);
   });
 });

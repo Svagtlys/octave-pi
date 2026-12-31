@@ -166,3 +166,10 @@ export type LemonadeSlotsResponse = { ts: string; slots: LemonadeSlot[] };
 export async function fetchLemonadeSlots(): Promise<LemonadeSlotsResponse> {
   return get<LemonadeSlotsResponse>("/api/lemonade/slots");
 }
+
+/** Completions the LLM proxy has seen (x_lemonade_context.slot_id, exact). */
+export type ProxyCompletion = { ts: number; slot_id: number; model?: string | null };
+
+export async function fetchRecentCompletions(sinceTs: number): Promise<{ completions: ProxyCompletion[] }> {
+  return get<{ completions: ProxyCompletion[] }>(`/api/llm/completions?since=${sinceTs}`);
+}

@@ -36,6 +36,13 @@
 
 .err { color: var(--color-danger, #b3423a); }
 
+.note {
+  margin: 0;
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--color-text-dim);
+}
+
 .row {
   display: flex;
   align-items: center;
