@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   attributeSlots,
+  ctxUsageText,
   pickPageSlot,
   resolveMineFromLog,
+  summarizeSlot,
   type BaselineSlot,
-} from './LemonadePanel';
-import type { LemonadeSlot } from '../../lib/api/client';
+  type LemonadeSlot,
+} from './lemonade';
 
 const slot = (over: Partial<LemonadeSlot>): LemonadeSlot => ({
   id: 0,
@@ -78,5 +80,59 @@ describe('pickPageSlot (§12.1 — chat work wins)', () => {
   });
   it('returns null with no candidates', () => {
     expect(pickPageSlot([])).toBeNull();
+  });
+});
+
+describe('ctxUsageText (idle detail line)', () => {
+  it('computes the percentage of retained context', () => {
+    expect(ctxUsageText(32768, 65536)).toBe('ctx 50%');
+  });
+  it('shows sub-1% honestly', () => {
+    expect(ctxUsageText(72, 65536)).toBe('ctx <1%');
+    expect(ctxUsageText(0, 65536)).toBe('ctx 0%');
+  });
+  it('is null when capacity is unknown', () => {
+    expect(ctxUsageText(72, null)).toBeNull();
+    expect(ctxUsageText(null, 65536)).toBeNull();
+  });
+});
+
+describe('summarizeSlot (state + detail line)', () => {
+  const now = 2_000_000;
+  it('idle shows context usage', () => {
+    expect(summarizeSlot(slot({}), undefined, now, 'ctx 12%')).toEqual({
+      state: 'idle', detail: 'ctx 12%',
+    });
+  });
+  it('idle without known context shows —', () => {
+    expect(summarizeSlot(slot({}), undefined, now, null)).toEqual({
+      state: 'idle', detail: '—',
+    });
+  });
+  it('processing shows prompt percentage', () => {
+    const s = slot({ state: 'prompt-eval', prompt_done: 4200, prompt_total: 8400 });
+    expect(summarizeSlot(s, undefined, now, null)).toEqual({
+      state: 'processing', detail: '50%',
+    });
+  });
+  it('processing adds the eval rate between samples', () => {
+    const s = slot({ state: 'prompt-eval', prompt_done: 14200, prompt_total: 20000 });
+    const prev = { prompt_done: 10200, gen_decoded: 0, ts: now - 2000 };
+    expect(summarizeSlot(s, prev, now, null)).toEqual({
+      state: 'processing', detail: '71% · 2000 tok/s',
+    });
+  });
+  it('generating shows the generation rate between samples', () => {
+    const s = slot({ state: 'generating', gen_decoded: 610 });
+    const prev = { prompt_done: 57, gen_decoded: 410, ts: now - 5000 };
+    expect(summarizeSlot(s, prev, now, null)).toEqual({
+      state: 'generating', detail: '40 tok/s',
+    });
+  });
+  it('generating without a previous sample says starting…', () => {
+    const s = slot({ state: 'generating', gen_decoded: 3 });
+    expect(summarizeSlot(s, undefined, now, null)).toEqual({
+      state: 'generating', detail: 'starting…',
+    });
   });
 });

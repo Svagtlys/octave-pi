@@ -58,11 +58,22 @@ def _verify_tls() -> bool:
     return os.environ.get("OCTAVE_LEMONADE_VERIFY_TLS", "0") == "1"
 
 
-def record_completion(slot_id: int | None, model: str | None) -> None:
+def record_completion(
+    slot_id: int | None,
+    model: str | None,
+    retained: int | None = None,
+    capacity: int | None = None,
+) -> None:
     if slot_id is None:
         return
     _COMPLETIONS.append(
-        {"ts": time.time(), "slot_id": slot_id, "model": model}
+        {
+            "ts": time.time(),
+            "slot_id": slot_id,
+            "model": model,
+            "retained_context_tokens": retained,
+            "capacity_tokens": capacity,
+        }
     )
     log.info("llm relay: captured completion on lemonade slot %d", slot_id)
 
@@ -82,7 +93,14 @@ def _extract_context(obj: dict[str, Any]) -> None:
     model = None
     if isinstance(obj.get("model"), str):
         model = obj["model"]
-    record_completion(slot_id, model)
+    retained = ctx.get("retained_context_tokens")
+    capacity = ctx.get("capacity_tokens")
+    record_completion(
+        slot_id,
+        model,
+        retained if isinstance(retained, int) else None,
+        capacity if isinstance(capacity, int) else None,
+    )
 
 
 @router.post("/chat/completions")
