@@ -33,7 +33,7 @@ export function slotsForRun(completions: { slot_id: number }[]): number[] {
   return out;
 }
 
-export type BaselineSlot = { id: number; task: number | null; prompt_tokens: number };
+export type BaselineSlot = { id: number; task: number | null; prompt_total: number };
 
 /** Slots whose work started or grew since the run's idle snapshot. */
 export function attributeSlots(
@@ -44,7 +44,7 @@ export function attributeSlots(
     const b = baseline.get(s.id);
     if (!b) return s.state !== 'idle' && s.task != null; // new slot appeared mid-run
     if (s.task != null && b.task != null && s.task !== b.task) return true; // new task
-    if (s.prompt_tokens > b.prompt_tokens) return true; // prompt grew
+    if ((s.prompt_total ?? 0) > (b.prompt_total ?? 0)) return true; // prompt grew
     return false;
   });
 }
@@ -53,7 +53,7 @@ export function attributeSlots(
 export function pickPageSlot(candidates: LemonadeSlot[]): LemonadeSlot | null {
   let best: LemonadeSlot | null = null;
   for (const s of candidates) {
-    if (!best || s.prompt_tokens > best.prompt_tokens) best = s;
+    if (!best || (s.prompt_total ?? 0) > (best.prompt_total ?? 0)) best = s;
   }
   return best;
 }
@@ -75,7 +75,7 @@ export default function LemonadePanel({ running }: { running: boolean }) {
       // Run start: window for the exact lookup + freeze the idle baseline.
       runStartRef.current = Date.now() / 1000;
       baselineRef.current = new Map(
-        (slots ?? []).map((s) => [s.id, { id: s.id, task: s.task, prompt_tokens: s.prompt_tokens }]),
+        (slots ?? []).map((s) => [s.id, { id: s.id, task: s.task ?? null, prompt_total: s.prompt_total ?? 0 }]),
       );
     }
     runningRef.current = running;

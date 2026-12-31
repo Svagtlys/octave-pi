@@ -6,12 +6,14 @@ const slot = (over: Partial<LemonadeSlot>): LemonadeSlot => ({
   id: 0,
   state: 'idle',
   task: null,
-  prompt_tokens: 0,
+  prompt_done: 0,
+  prompt_total: 0,
+  gen_decoded: 0,
   ...over,
 });
 
 const base = (id: number, over?: Partial<BaselineSlot>): Map<number, BaselineSlot> =>
-  new Map([[id, { id, task: 100, prompt_tokens: 50, ...over }]]);
+  new Map([[id, { id, task: 100, prompt_total: 50, ...over }]]);
 
 describe('slotsForRun (§12.1 tier 1 — exact, x_lemonade_context)', () => {
   it('returns the single slot that served this run', () => {
@@ -32,19 +34,21 @@ describe('attributeSlots (§12.1 tier 2 — heuristic baseline)', () => {
   });
   it('flags a slot whose prompt grew', () => {
     const b = base(0);
-    expect(attributeSlots([slot({ id: 0, prompt_tokens: 900 })], b)).toHaveLength(1);
+    expect(attributeSlots([slot({ id: 0, prompt_total: 900 })], b)).toHaveLength(1);
   });
   it('ignores slots unchanged since the baseline', () => {
     const b = base(0);
-    expect(attributeSlots([slot({ id: 0, task: 100, prompt_tokens: 50 })], b)).toHaveLength(0);
+    expect(
+      attributeSlots([slot({ id: 0, task: 100, prompt_total: 50 })], b),
+    ).toHaveLength(0);
   });
 });
 
 describe('pickPageSlot (§12.1 — chat work wins)', () => {
   it('picks the largest prompt among candidates', () => {
     const pick = pickPageSlot([
-      slot({ id: 0, prompt_tokens: 95 }),
-      slot({ id: 1, prompt_tokens: 842 }),
+      slot({ id: 0, prompt_total: 95 }),
+      slot({ id: 1, prompt_total: 842 }),
     ]);
     expect(pick?.id).toBe(1);
   });
