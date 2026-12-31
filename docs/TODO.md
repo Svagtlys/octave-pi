@@ -11,6 +11,19 @@
 > ADR, not here. The living roadmap is the **Roadmap** section of
 > [README.md](../README.md).
 
+## Now — top priority (added 2026-12-31, Momo)
+
+- [ ] **Sub-agents non-blocking** — a session must never block while a
+      sub-agent works: spawn/handoff returns immediately, results arrive
+      asynchronously (agent inbox / agent results), and a busy device must
+      not stall the parent. No synchronous wait-for-result paths in
+      pi_bridge or recall tools.
+- [ ] **Inter-agent messaging looks like another agent** — messages sent
+      between agents/sessions must render as obviously agent-originated
+      (sender name + agent badge, styling distinct from a user bubble — cf.
+      uiux §7.2 source-chip pattern), not as the user's own message (current
+      `send_to_session` injects a plain user turn).
+
 ## Project Foundation
 
 - [ ] 1. Initialize Python backend project structure (virtual env, dependencies, FastAPI/Flask server)
@@ -636,3 +649,32 @@ changes what it costs.
 - [ ] Follow-up on stopgaps just shipped: verify on a phone that (a) header
       persona wraps cleanly, (b) focus chip clears Send even while the
       composer grows (may still need the modal above).
+
+## Backend follow-ups (moved from uiux-to-do.md, 2026-12-31)
+
+Backend halves of items whose user-visible halves stay in `uiux-to-do.md`
+(one checkbox per half; each UI line there names its backend partner here).
+Branch: `docs/backend-items-out-of-uiux`. Moved so the UI list stays a
+front-end view and every piece of work has one canonical owner.
+
+- [ ] **Transcript API: expose `tool_call`/`tool_result` events** (uiux
+      §10.5, was #158) — the transcript endpoint currently drops tool
+      events; add them with pairing fields (call id ↔ result, `is_error`) in
+      seq order. Unblocks uiux §3.2 status badges, the §3.5 renderer and the
+      10.6 nameless-card fix. UI half: uiux-to-do.md §10.5 "UI half".
+- [ ] **Turn structure, data half** (uiux §3.5a) — `persist.py`: persist
+      each assistant text segment as its own row, interleaved with
+      `tool_call`/`tool_result` rows in seq order; old sessions keep their
+      single blob so every reader (transcript API, ledger, ingest) must
+      handle both shapes. Split agreed via handoff note to the UI session:
+      they keep §3.5(b) rendering + both-shape handling, backend owns this.
+      UI half: uiux-to-do.md §3.5(b).
+- [ ] **Notebook delete + restore** (uiux §12.4) — same pattern as page
+      soft-delete: tombstone (`deleted_at`) + purge sweep + `POST …/restore`,
+      owner-only, check contained pages/shelves first, live-session guard
+      consistent with page delete. UI half (ToC/notebook-row 🗑 + confirm +
+      undo snackbar): uiux-to-do.md §12.4.
+
+Not moved: uiux §9.1 (theme on user row) is already tracked in the Dark mode
+section above; uiux §12.1 shipped (see its done-entry — `routes/lemonade.py`
++ `/api/llm` proxy).
