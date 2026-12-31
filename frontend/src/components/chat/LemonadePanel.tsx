@@ -21,18 +21,6 @@ import styles from './LemonadePanel.module.css';
  * candidate at all it says "no inference yet this run".
  */
 
-export function slotsForRun(completions: { slot_id: number }[]): number[] {
-  const seen = new Set<number>();
-  const out: number[] = [];
-  for (const c of completions) {
-    if (!seen.has(c.slot_id)) {
-      seen.add(c.slot_id);
-      out.push(c.slot_id);
-    }
-  }
-  return out;
-}
-
 export type BaselineSlot = { id: number; task: number | null; prompt_total: number };
 
 /** Slots whose work started or grew since the run's idle snapshot. */
@@ -56,6 +44,28 @@ export function pickPageSlot(candidates: LemonadeSlot[]): LemonadeSlot | null {
     if (!best || (s.prompt_total ?? 0) > (best.prompt_total ?? 0)) best = s;
   }
   return best;
+}
+
+export type CompletionRecord = { ts: number; slot_id: number };
+export type ResolveResult = { ids: number[]; exact: boolean; shared: boolean };
+
+/**
+ * Tier 1 — server-declared attribution. The relay logs every completion
+ * with the slot Lemonade assigned it (x_lemonade_context.slot_id).
+ * Earliest completion at/after this run's start is this page's; if the
+ * window also touched other slots, say so honestly instead of guessing.
+ */
+export function resolveMineFromLog(
+  completions: CompletionRecord[],
+  runStart: number,
+): ResolveResult {
+  const inWindow = completions
+    .filter((c) => c.ts >= runStart)
+    .sort((a, b) => a.ts - b.ts);
+  if (inWindow.length === 0) return { ids: [], exact: false, shared: false };
+  const distinct = [...new Set(inWindow.map((c) => c.slot_id))];
+  if (distinct.length === 1) return { ids: distinct, exact: true, shared: false };
+  return { ids: distinct, exact: true, shared: true };
 }
 
 const POLL_MS_RUNNING = 3000;
@@ -102,22 +112,21 @@ export default function LemonadePanel({ running }: { running: boolean }) {
     };
   }, [running]);
 
-  // Resolve this page's slot: exact (proxy log) first, heuristic second.
-  async function resolveMine(): Promise<{ ids: number[]; exact: boolean }> {
-    if (!runningRef.current) return { ids: [], exact: false };
+  // Resolve this page's slot: exact (relay log) first, heuristic second.
+  async function resolveMine(): Promise<ResolveResult> {
+    if (!runningRef.current) return { ids: [], exact: false, shared: false };
     try {
       const c = await fetchRecentCompletions(runStartRef.current);
-      const exactIds = slotsForRun(c.completions);
-      if (exactIds.length > 0) return { ids: exactIds, exact: true };
+      const r = resolveMineFromLog(c.completions, runStartRef.current);
+      if (r.ids.length > 0) return r;
     } catch {
-      // proxy log unavailable — fall through to heuristic
+      // relay log unavailable — fall through to heuristic
     }
-    const candidates = attributeSlots(slots ?? [], baselineRef.current);
-    const pick = pickPageSlot(candidates);
-    return { ids: pick ? [pick.id] : [], exact: false };
+    const pick = pickPageSlot(attributeSlots(slots ?? [], baselineRef.current));
+    return { ids: pick ? [pick.id] : [], exact: false, shared: false };
   }
 
-  const [mine, setMine] = useState<{ ids: number[]; exact: boolean }>({ ids: [], exact: false });
+  const [mine, setMine] = useState<ResolveResult>({ ids: [], exact: false, shared: false });
   useEffect(() => {
     let stop = false;
     async function loop() {
@@ -166,7 +175,6 @@ export default function LemonadePanel({ running }: { running: boolean }) {
             (s.gen_remain != null
               ? `${s.gen_decoded}/${s.gen_decoded + s.gen_remain} tok`
               : `${s.gen_decoded} tok`)}
-          {s.task != null && ` · t${s.task}`}
         </span>
       </div>
     );
@@ -184,8 +192,8 @@ export default function LemonadePanel({ running }: { running: boolean }) {
       ) : mySlots.length > 0 ? (
         <>
           {mySlots.map(slotRow)}
-          {mine.ids.length > 1 && (
-            <p className={styles.note}>several slots served this run — concurrent work.</p>
+          {mine.shared && (
+            <p className={styles.note}>concurrent runs in this window — all involved slots shown.</p>
           )}
         </>
       ) : (

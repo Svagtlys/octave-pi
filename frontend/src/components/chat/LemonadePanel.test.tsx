@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { attributeSlots, pickPageSlot, slotsForRun, type BaselineSlot } from './LemonadePanel';
+import {
+  attributeSlots,
+  pickPageSlot,
+  resolveMineFromLog,
+  type BaselineSlot,
+} from './LemonadePanel';
 import type { LemonadeSlot } from '../../lib/api/client';
 
 const slot = (over: Partial<LemonadeSlot>): LemonadeSlot => ({
@@ -15,15 +20,34 @@ const slot = (over: Partial<LemonadeSlot>): LemonadeSlot => ({
 const base = (id: number, over?: Partial<BaselineSlot>): Map<number, BaselineSlot> =>
   new Map([[id, { id, task: 100, prompt_total: 50, ...over }]]);
 
-describe('slotsForRun (§12.1 tier 1 — exact, x_lemonade_context)', () => {
-  it('returns the single slot that served this run', () => {
-    expect(slotsForRun([{ slot_id: 0 }, { slot_id: 0 }])).toEqual([0]);
+describe('resolveMineFromLog (§12.1 tier 1 — exact, x_lemonade_context)', () => {
+  const runStart = 1000;
+  it('falls back when the relay saw no completions this run', () => {
+    expect(resolveMineFromLog([], runStart)).toEqual({
+      ids: [], exact: false, shared: false,
+    });
   });
-  it('keeps every distinct slot when runs overlapped', () => {
-    expect(slotsForRun([{ slot_id: 2 }, { slot_id: 3 }, { slot_id: 2 }])).toEqual([2, 3]);
+  it('ignores completions from before the run started', () => {
+    expect(
+      resolveMineFromLog([{ ts: 999, slot_id: 2 }], runStart),
+    ).toEqual({ ids: [], exact: false, shared: false });
   });
-  it('returns nothing when the proxy saw no completions this run', () => {
-    expect(slotsForRun([])).toEqual([]);
+  it('attributes the single slot that served this run', () => {
+    expect(
+      resolveMineFromLog([
+        { ts: 1001, slot_id: 2 },
+        { ts: 1005, slot_id: 2 },
+      ], runStart),
+    ).toEqual({ ids: [2], exact: true, shared: false });
+  });
+  it('flags concurrent runs honestly when the window touched two slots', () => {
+    const r = resolveMineFromLog([
+      { ts: 1001, slot_id: 2 },
+      { ts: 1002, slot_id: 3 },
+    ], runStart);
+    expect(r.exact).toBe(true);
+    expect(r.shared).toBe(true);
+    expect([...r.ids].sort()).toEqual([2, 3]);
   });
 });
 

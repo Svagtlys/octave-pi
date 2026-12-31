@@ -64,6 +64,7 @@ def record_completion(slot_id: int | None, model: str | None) -> None:
     _COMPLETIONS.append(
         {"ts": time.time(), "slot_id": slot_id, "model": model}
     )
+    log.info("llm relay: captured completion on lemonade slot %d", slot_id)
 
 
 def recent_completions(since_ts: float) -> list[dict[str, Any]]:
@@ -107,20 +108,28 @@ async def proxy_chat_completions(request: Request) -> Any:
     ctype = resp.headers.get("content-type", "")
     if "text/event-stream" in ctype:
         async def relay() -> AsyncIterator[bytes]:
+            buf = ""
+
+            def try_parse(line: str) -> None:
+                line = line.strip().removeprefix("data:").strip()
+                if not line or line == "[DONE]":
+                    return
+                try:
+                    _extract_context(json.loads(line))
+                except ValueError:
+                    pass
+
             try:
                 async for chunk in resp.aiter_bytes():
-                    # Each SSE line is a self-contained JSON payload; the final
-                    # chunk carries x_lemonade_context (docs/api/openai.md).
-                    for line in chunk.decode(errors="replace").splitlines():
-                        line = line.strip().removeprefix("data:").strip()
-                        if not line or line == "[DONE]":
-                            continue
-                        try:
-                            _extract_context(json.loads(line))
-                        except ValueError:
-                            pass
+                    buf += chunk.decode(errors="replace")
+                    # Parse complete lines only; a line split mid-JSON by TCP
+                    # framing stays in the buffer until its newline arrives.
+                    *lines, buf = buf.split("\n")
+                    for line in lines:
+                        try_parse(line)
                     yield chunk
             finally:
+                try_parse(buf)  # trailing payload without a final newline
                 await resp.aclose()
                 await client.aclose()
 
