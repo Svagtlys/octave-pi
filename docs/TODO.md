@@ -48,12 +48,12 @@
     The page name disambiguates two sessions running the same agent.
   - *Both chats see the exchange (Momo 13:54):* paired transcript rows linked
     by a shared `xref_id`, written at send time:
-    - sender chat — `agent_message_out` row: compact chip "→ sent to
-      '{Page}' ({Agent})" + body collapsed by default + jump link to the
-      target page.
+    - sender chat — `agent_message_out` row: chip "→ sent to {target_page}
+      ({Agent})" (e.g. "sent to UI/UX (Octave)") + body collapsed by default;
+      the chip links to that conversation.
     - receiver chat — `agent_message_in` row: card headed "{Agent} from
-      {Page}" with agent badge; body collapsible when long; jump link back to
-      the sender's page.
+      {page}" (e.g. "Octave from Backend") with agent badge; body collapsible
+      when long; link back to the sender's page.
     - mailbox path (`send_agent_message`): sender gets a "→ left in {Agent}'s
       inbox" chip; receiver optionally gets a system row at delivery ("↩
       inbox delivered: N notes from {Agent}").
