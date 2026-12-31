@@ -24,6 +24,50 @@
       uiux §7.2 source-chip pattern), not as the user's own message (current
       `send_to_session` injects a plain user turn).
 
+  **Design (researched 2026-12-31 on origin/develop):**
+  - *State of the art:* (1) `send_agent_message` → durable mailbox
+    (`db/models/messaging.py`, `AgentInboxStore`); delivered at session start as
+    system-prompt text (`pi_bridge/inbox_render.py` → `--append-system-prompt`,
+    local homes only), readable mid-session via `read_agent_inbox` — invisible
+    in the UI transcript by design. (2) `send_to_session` → `runtime.prompt()`
+    + `record_user_message(session_id, owner_id, …)` — the transcript row is
+    recorded as the OWNER's user message; only a "From Planner:" text prefix
+    (tool-docstring convention) hints at true authorship. (3) The transcript
+    API has no author/origin field on any message row. Net effect: agent posts
+    render as Momo's own bubbles — the reported problem.
+  - *Principle:* every transcript turn carries an author identity
+    (`user` | `agent:<name>`); origin is metadata, not a text-prefix
+    convention. Pi's session format stays untouched (pi still sees the "From X:"
+    line it needs to route replies); attribution lives in Octave's transcript
+    layer, which is what the UI reads.
+  - *P1 — correctness (small):* add `author_kind` + `author_name` to message
+    rows (alembic migration; pattern: c4a7e2b9d1f3_agent_messages.py). When the
+    caller is an agent, `send_to_session` records agent authorship (calling
+    agent is known from the recall ctx / calling session); user otherwise.
+    Transcript API exposes both fields (batch with the tool-events item below).
+    UI: agent-authored turns render as a distinct left-aligned card with an
+    "{Agent} · agent" header badge (reuse the §1.14 role-badge pattern), no
+    user accent, long text collapsible. Tests extend `tests/test_agent_messaging.py`
+    (agent-posted row carries author; human row does not).
+  - *P2 — visibility:* when an agent posts into a session the user isn't
+    viewing, ToC row / This-page card shows a "↩ from {Agent}" chip + unread
+    dot (uiux §7.2 counter pattern); consecutive agent cards group under one
+    header.
+  - *P3 — polish (optional):* "Reply to {agent}" quick action (round-trips via
+    `send_to_session` with agent authorship); optional transcript system row
+    when an inbox is delivered at session start ("Inbox: 2 notes from Planner");
+    @agent mentions.
+  - *Non-blocking (ties to the item above):* already holds — `client.prompt`
+    is dispatch-only (disposition "started"/"queued"; completion is the
+    `agent_settled` event, never the response); bounded waits are only
+    respawn-on-idle and the 30 s RPC timeout. Keep it that way when adding P2/P3.
+  - *vs Claude:* named sender blocks → P1 badge; visual distinction from user
+    input → P1 card styling; async non-blocking → already true here, codified;
+    expandable provenance → P1 collapse. Where Octave is broader: a durable
+    cross-session/cross-device agent mailbox + inbox (Claude's subagents are
+    scoped to one task and don't mail each other). Where it was behind: the
+    presentation layer — this design closes exactly that gap.
+
 ## Project Foundation
 
 - [ ] 1. Initialize Python backend project structure (virtual env, dependencies, FastAPI/Flask server)
