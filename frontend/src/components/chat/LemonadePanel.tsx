@@ -3,22 +3,25 @@ import {
   fetchLemonadeSlots,
   fetchRecentCompletions,
   type LemonadeSlot,
-  type ProxyCompletion,
 } from '../../lib/api/client';
 import styles from './LemonadePanel.module.css';
 
 /**
- * uiux §12.1 — this page's inference, exactly (Momo 2026-12-31).
+ * uiux §12.1 — this page's inference (Momo 2026-12-31), two-tier:
  *
- * Slot identity comes from the server itself: Lemonade stamps every
- * completion with ``x_lemonade_context.slot_id``; Octave's LLM proxy
- * (pi → /api/llm/* → Lemonade) records it per completion. Asking
- * "which slots served completions during THIS run's window" is therefore
- * exact — no prompt-size guessing, no 'maybe'. If several slots appear the
- * runs overlapped and we say so instead of picking. Pure on purpose —
- * unit-tested without React.
+ * 1. EXACT — if the LLM proxy recorded `x_lemonade_context.slot_id` for
+ *    completions in this run's window, that slot is this page's. Server-
+ *    declared, no guessing. (Note: the current Lemonade build does not emit
+ *    x_lemonade_context — verified 2026-12-31 across models, streamed and
+ *    not — so tier 2 carries today; tier 1 lights up when it does.)
+ * 2. HEURISTIC — otherwise: the slot whose task changed or prompt grew since
+ *    this run's idle baseline, largest prompt wins (chat work > utility).
+ *
+ * Never shows "maybe", never shows another page's slot as fact: with no
+ * candidate at all it says "no inference yet this run".
  */
-export function slotsForRun(completions: ProxyCompletion[]): number[] {
+
+export function slotsForRun(completions: { slot_id: number }[]): number[] {
   const seen = new Set<number>();
   const out: number[] = [];
   for (const c of completions) {
@@ -30,6 +33,31 @@ export function slotsForRun(completions: ProxyCompletion[]): number[] {
   return out;
 }
 
+export type BaselineSlot = { id: number; task: number | null; prompt_tokens: number };
+
+/** Slots whose work started or grew since the run's idle snapshot. */
+export function attributeSlots(
+  slots: LemonadeSlot[],
+  baseline: Map<number, BaselineSlot>,
+): LemonadeSlot[] {
+  return slots.filter((s) => {
+    const b = baseline.get(s.id);
+    if (!b) return s.state !== 'idle' && s.task != null; // new slot appeared mid-run
+    if (s.task != null && b.task != null && s.task !== b.task) return true; // new task
+    if (s.prompt_tokens > b.prompt_tokens) return true; // prompt grew
+    return false;
+  });
+}
+
+/** Among candidates, the chat work: largest prompt. */
+export function pickPageSlot(candidates: LemonadeSlot[]): LemonadeSlot | null {
+  let best: LemonadeSlot | null = null;
+  for (const s of candidates) {
+    if (!best || s.prompt_tokens > best.prompt_tokens) best = s;
+  }
+  return best;
+}
+
 const POLL_MS_RUNNING = 3000;
 const POLL_MS_IDLE = 15000;
 
@@ -37,19 +65,21 @@ export default function LemonadePanel({ running }: { running: boolean }) {
   const [slots, setSlots] = useState<LemonadeSlot[] | null>(null);
   const [ts, setTs] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mySlotIds, setMySlotIds] = useState<number[]>([]);
 
   const runningRef = useRef(false);
   const runStartRef = useRef(0);
+  const baselineRef = useRef<Map<number, BaselineSlot>>(new Map());
 
   useEffect(() => {
     if (running && !runningRef.current) {
-      // Run start: window for the exact slot lookup (unix seconds).
+      // Run start: window for the exact lookup + freeze the idle baseline.
       runStartRef.current = Date.now() / 1000;
+      baselineRef.current = new Map(
+        (slots ?? []).map((s) => [s.id, { id: s.id, task: s.task, prompt_tokens: s.prompt_tokens }]),
+      );
     }
     runningRef.current = running;
-    if (!running) setMySlotIds([]);
-  }, [running]);
+  }, [running, slots]);
 
   useEffect(() => {
     let stop = false;
@@ -60,12 +90,6 @@ export default function LemonadePanel({ running }: { running: boolean }) {
         setSlots(r.slots);
         setTs(r.ts);
         setError(null);
-        if (runningRef.current) {
-          const c = await fetchRecentCompletions(runStartRef.current);
-          if (!stop) setMySlotIds(slotsForRun(c.completions));
-        } else {
-          setMySlotIds([]);
-        }
       } catch (e) {
         if (!stop) setError(e instanceof Error ? e.message : 'lemonade unreachable');
       }
@@ -78,7 +102,38 @@ export default function LemonadePanel({ running }: { running: boolean }) {
     };
   }, [running]);
 
-  const mine = (slots ?? []).filter((s) => mySlotIds.includes(s.id));
+  // Resolve this page's slot: exact (proxy log) first, heuristic second.
+  async function resolveMine(): Promise<{ ids: number[]; exact: boolean }> {
+    if (!runningRef.current) return { ids: [], exact: false };
+    try {
+      const c = await fetchRecentCompletions(runStartRef.current);
+      const exactIds = slotsForRun(c.completions);
+      if (exactIds.length > 0) return { ids: exactIds, exact: true };
+    } catch {
+      // proxy log unavailable — fall through to heuristic
+    }
+    const candidates = attributeSlots(slots ?? [], baselineRef.current);
+    const pick = pickPageSlot(candidates);
+    return { ids: pick ? [pick.id] : [], exact: false };
+  }
+
+  const [mine, setMine] = useState<{ ids: number[]; exact: boolean }>({ ids: [], exact: false });
+  useEffect(() => {
+    let stop = false;
+    async function loop() {
+      const m = await resolveMine();
+      if (!stop) setMine(m);
+    }
+    loop();
+    const iv = window.setInterval(loop, running ? POLL_MS_RUNNING : POLL_MS_IDLE);
+    return () => {
+      stop = true;
+      window.clearInterval(iv);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, slots]);
+
+  const mySlots = (slots ?? []).filter((s) => mine.ids.includes(s.id));
 
   function slotRow(s: LemonadeSlot) {
     const pct =
@@ -126,11 +181,11 @@ export default function LemonadePanel({ running }: { running: boolean }) {
 
       {error ? (
         <p className={styles.err}>{error}</p>
-      ) : mine.length > 0 ? (
+      ) : mySlots.length > 0 ? (
         <>
-          {mine.map(slotRow)}
-          {mine.length > 1 && (
-            <p className={styles.note}>two slots served this run — concurrent work.</p>
+          {mySlots.map(slotRow)}
+          {mine.ids.length > 1 && (
+            <p className={styles.note}>several slots served this run — concurrent work.</p>
           )}
         </>
       ) : (
