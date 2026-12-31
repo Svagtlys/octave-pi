@@ -159,6 +159,19 @@
       + Now in a right column at >=1460px, replacing the floating RibbonRail.
 - [ ] **2.5** Breakpoint audit: Settings/Appendix tables currently stack
       like phone cards on wide screens — give them real table layouts.
+- [ ] **2.6 BUG — pinned tabs flash on mobile while the LLM streams** (Momo
+      2026-12-31): each new line from the model makes the pinned page tabs
+      flicker/flash on phone widths. The ribbon-chip stream-start flash was
+      fixed by stable keys + no-op refetches (§Done note, ribbon chips), but
+      the mobile pinned tab bar still re-renders per streamed change — find
+      what invalidates it (likely a parent re-render or key/order churn on
+      each message update) and isolate the tabs from streaming state.
+- [ ] **2.7 Drag-to-reorder pinned items** (Momo 2026-12-31): drag pinned
+      pages to reorder — tabs on mobile, cards on desktop. Today order is
+      creation-order sort; persist the user's manual order per-user (a pin
+      row field or user pref), keep creation order as the default for new
+      pins, and make drops atomic (order updates once on release, not per
+      pixel).
 
 ## 3. Ledger & provenance v2 (TODO §Ledger)
 

@@ -16,6 +16,13 @@ server-declared, no guessing (Momo 2026-12-31).
 Trust model: same LAN-implicit trust as the recall/naming clients that call
 Lemonade directly with no credentials. pi's local-model provider URL is
 pointed here; everything else flows through untouched.
+
+Status note (2026-12-31): the current Lemonade build does NOT emit
+``x_lemonade_context`` in responses — verified across loaded models,
+streamed and non-streamed (docs describe the field upstream). The proxy
+therefore records nothing today; the panel falls back to baseline
+heuristics. Keep this route: it becomes the exact path the moment the
+Lemonade build emits the field, with no UI change.
 """
 
 from __future__ import annotations
@@ -28,7 +35,7 @@ from collections import deque
 from typing import Any, AsyncIterator
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from octave.auth.deps import get_current_user
