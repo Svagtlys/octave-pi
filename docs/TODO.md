@@ -24,7 +24,8 @@
       uiux §7.2 source-chip pattern), not as the user's own message (current
       `send_to_session` injects a plain user turn).
 
-  **Design (researched 2026-12-31 on origin/develop):**
+  **Design v2 (researched 2026-12-31 on origin/develop; label + both-chats
+  requirements added by Momo 13:54):**
   - *State of the art:* (1) `send_agent_message` → durable mailbox
     (`db/models/messaging.py`, `AgentInboxStore`); delivered at session start as
     system-prompt text (`pi_bridge/inbox_render.py` → `--append-system-prompt`,
@@ -33,40 +34,64 @@
     + `record_user_message(session_id, owner_id, …)` — the transcript row is
     recorded as the OWNER's user message; only a "From Planner:" text prefix
     (tool-docstring convention) hints at true authorship. (3) The transcript
-    API has no author/origin field on any message row. Net effect: agent posts
-    render as Momo's own bubbles — the reported problem.
-  - *Principle:* every transcript turn carries an author identity
-    (`user` | `agent:<name>`); origin is metadata, not a text-prefix
-    convention. Pi's session format stays untouched (pi still sees the "From X:"
-    line it needs to route replies); attribution lives in Octave's transcript
-    layer, which is what the UI reads.
-  - *P1 — correctness (small):* add `author_kind` + `author_name` to message
-    rows (alembic migration; pattern: c4a7e2b9d1f3_agent_messages.py). When the
-    caller is an agent, `send_to_session` records agent authorship (calling
-    agent is known from the recall ctx / calling session); user otherwise.
-    Transcript API exposes both fields (batch with the tool-events item below).
-    UI: agent-authored turns render as a distinct left-aligned card with an
-    "{Agent} · agent" header badge (reuse the §1.14 role-badge pattern), no
-    user accent, long text collapsible. Tests extend `tests/test_agent_messaging.py`
-    (agent-posted row carries author; human row does not).
+    API has no author/origin field on any message row. (4) The recall MCP
+    spawn env (runtime.py ~L1352) carries `OCTAVE_RECALL_USER_ID` but **no
+    session id** — the backend knows who sent, not from which chat.
+  - *Principle:* every agent-originated turn carries an author identity —
+    `{agent} from {page}`; origin is metadata, not a text-prefix convention.
+    Pi's session format stays untouched (pi still sees the "From X:" line it
+    needs to route replies); attribution lives in Octave's transcript layer,
+    which is what the UI reads.
+  - *Label (Momo 13:54):* receiver-side header = `{agent_name} from
+    {page_title}` — e.g. "Octave from Backend"; untitled sender falls back to
+    "from another page"; a session without a named agent defaults to "Octave".
+    The page name disambiguates two sessions running the same agent.
+  - *Both chats see the exchange (Momo 13:54):* paired transcript rows linked
+    by a shared `xref_id`, written at send time:
+    - sender chat — `agent_message_out` row: compact chip "→ sent to
+      '{Page}' ({Agent})" + body collapsed by default + jump link to the
+      target page.
+    - receiver chat — `agent_message_in` row: card headed "{Agent} from
+      {Page}" with agent badge; body collapsible when long; jump link back to
+      the sender's page.
+    - mailbox path (`send_agent_message`): sender gets a "→ left in {Agent}'s
+      inbox" chip; receiver optionally gets a system row at delivery ("↩
+      inbox delivered: N notes from {Agent}").
+  - *Direct reply without searching (Momo 14:13):* the receiving side must
+    carry the sender's session ID in every layer — model context, transcript
+    row, UI. `send_to_session` injection text becomes "From {Agent} on '{Page}'
+    (session_id={id}) — to reply use send_to_session(session_id={id})";
+    `agent_message_in` rows require `from_session_id` (+ from_title snapshot);
+    `AgentMessage` rows gain `from_session_id`/`from_title` and the inbox
+    prompt line includes them, so a replying agent never needs find_sessions.
+  - *P1 — correctness (small):* add `OCTAVE_SESSION_ID` (+ agent name) to the
+    recall MCP spawn env (runtime.py, one line) so `_ctx()` carries caller
+    identity; message rows gain xref/direction/from–to fields with title
+    snapshots taken at send time (later renames must not rewrite history) —
+    alembic migration, pattern: c4a7e2b9d1f3_agent_messages.py; `send_to_session`
+    and `send_agent_message` write the sender-side row alongside the existing
+    receiver-side record; injection text carries the from-session ID for a
+    one-call reply (direct-reply bullet); `AgentMessage` rows gain
+    `from_session_id`/`from_title` so inbox replies also skip find_sessions; transcript API exposes the new row kinds + xref
+    fields (batch with the tool-events item below). UI: the two affordances
+    above. Tests extend `tests/test_agent_messaging.py` (sender row exists in
+    both chats, carries xref + from/to titles).
   - *P2 — visibility:* when an agent posts into a session the user isn't
-    viewing, ToC row / This-page card shows a "↩ from {Agent}" chip + unread
-    dot (uiux §7.2 counter pattern); consecutive agent cards group under one
-    header.
-  - *P3 — polish (optional):* "Reply to {agent}" quick action (round-trips via
-    `send_to_session` with agent authorship); optional transcript system row
-    when an inbox is delivered at session start ("Inbox: 2 notes from Planner");
-    @agent mentions.
+    viewing, ToC row / This-page card shows a "↩ from {Agent} ({Page})" chip +
+    unread dot (uiux §7.2 counter pattern); consecutive agent cards group
+    under one header.
+  - *P3 — polish (optional):* UI "reply to {agent} on {page}" button wired to
+    the direct-reply fields; @agent mentions; inbox-delivery system row
+    promoted from optional to default.
   - *Non-blocking (ties to the item above):* already holds — `client.prompt`
     is dispatch-only (disposition "started"/"queued"; completion is the
     `agent_settled` event, never the response); bounded waits are only
     respawn-on-idle and the 30 s RPC timeout. Keep it that way when adding P2/P3.
-  - *vs Claude:* named sender blocks → P1 badge; visual distinction from user
-    input → P1 card styling; async non-blocking → already true here, codified;
-    expandable provenance → P1 collapse. Where Octave is broader: a durable
-    cross-session/cross-device agent mailbox + inbox (Claude's subagents are
-    scoped to one task and don't mail each other). Where it was behind: the
-    presentation layer — this design closes exactly that gap.
+  - *vs Claude:* named sender blocks → our "{Agent} from {Page}" header (we add
+    the page; they have only the agent name); visual distinction from user
+    input → card styling; async non-blocking → already true here, codified.
+    The two-sided exchange log with jump links has no Claude equivalent —
+    persistent DMs between sessions are our differentiator.
 
 ## Project Foundation
 
