@@ -5,8 +5,8 @@ import { useShellChrome } from '../layout/ShellChrome';
 import { useMedia } from '../../lib/useMedia';
 import { useDrawerResize } from '../../lib/drawerResize';
 import { useDrawerPull } from '../../lib/drawerPull';
+import { usePageInference } from '../../hooks/usePageInference';
 import LedgerStrip from './LedgerStrip';
-import LemonadePanel from './LemonadePanel';
 import styles from './ContextDock.module.css';
 
 /**
@@ -54,6 +54,8 @@ export default function ContextDock({
   const conversations = useConversations();
   const session = conversations.sessions.find((c) => c.id === sessionId);
   const [running, connected] = pageRun;
+  // §12.1 — this page's inference state (was the separate Lemonade box).
+  const inference = usePageInference(running, connected);
 
   return (
     /* Drawer + pull-out tab are one sliding unit: the tab sits at the
@@ -94,8 +96,12 @@ export default function ContextDock({
         <div className={styles.kv}>
           <span className={styles.kvK}>state</span>
           <span className={running ? styles.stateLive : undefined}>
-            {!connected ? 'reconnecting…' : running ? 'running' : 'idle'}
+            {!connected ? 'reconnecting…' : inference.state}
           </span>
+        </div>
+        <div className={styles.kv}>
+          <span className={styles.kvK}>detail</span>
+          <span>{inference.detail}</span>
         </div>
         <div className={styles.kv}>
           <span className={styles.kvK}>runs on</span>
@@ -106,8 +112,6 @@ export default function ContextDock({
           <span>{session ? new Date(session.last_activity).toLocaleString() : '—'}</span>
         </div>
       </div>
-
-      <LemonadePanel running={running} />
 
       <LedgerStrip sessionId={sessionId} />
 

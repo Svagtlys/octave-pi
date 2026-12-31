@@ -58,12 +58,24 @@ def _verify_tls() -> bool:
     return os.environ.get("OCTAVE_LEMONADE_VERIFY_TLS", "0") == "1"
 
 
-def record_completion(slot_id: int | None, model: str | None) -> None:
+def record_completion(
+    slot_id: int | None,
+    model: str | None,
+    retained: int | None = None,
+    capacity: int | None = None,
+) -> None:
     if slot_id is None:
         return
     _COMPLETIONS.append(
-        {"ts": time.time(), "slot_id": slot_id, "model": model}
+        {
+            "ts": time.time(),
+            "slot_id": slot_id,
+            "model": model,
+            "retained_context_tokens": retained,
+            "capacity_tokens": capacity,
+        }
     )
+    log.info("llm relay: captured completion on lemonade slot %d", slot_id)
 
 
 def recent_completions(since_ts: float) -> list[dict[str, Any]]:
@@ -81,7 +93,14 @@ def _extract_context(obj: dict[str, Any]) -> None:
     model = None
     if isinstance(obj.get("model"), str):
         model = obj["model"]
-    record_completion(slot_id, model)
+    retained = ctx.get("retained_context_tokens")
+    capacity = ctx.get("capacity_tokens")
+    record_completion(
+        slot_id,
+        model,
+        retained if isinstance(retained, int) else None,
+        capacity if isinstance(capacity, int) else None,
+    )
 
 
 @router.post("/chat/completions")
@@ -107,20 +126,28 @@ async def proxy_chat_completions(request: Request) -> Any:
     ctype = resp.headers.get("content-type", "")
     if "text/event-stream" in ctype:
         async def relay() -> AsyncIterator[bytes]:
+            buf = ""
+
+            def try_parse(line: str) -> None:
+                line = line.strip().removeprefix("data:").strip()
+                if not line or line == "[DONE]":
+                    return
+                try:
+                    _extract_context(json.loads(line))
+                except ValueError:
+                    pass
+
             try:
                 async for chunk in resp.aiter_bytes():
-                    # Each SSE line is a self-contained JSON payload; the final
-                    # chunk carries x_lemonade_context (docs/api/openai.md).
-                    for line in chunk.decode(errors="replace").splitlines():
-                        line = line.strip().removeprefix("data:").strip()
-                        if not line or line == "[DONE]":
-                            continue
-                        try:
-                            _extract_context(json.loads(line))
-                        except ValueError:
-                            pass
+                    buf += chunk.decode(errors="replace")
+                    # Parse complete lines only; a line split mid-JSON by TCP
+                    # framing stays in the buffer until its newline arrives.
+                    *lines, buf = buf.split("\n")
+                    for line in lines:
+                        try_parse(line)
                     yield chunk
             finally:
+                try_parse(buf)  # trailing payload without a final newline
                 await resp.aclose()
                 await client.aclose()
 

@@ -174,6 +174,9 @@ class PiRuntime:
         # EMPTY buffer after seeing stream data means our in-memory state
         # was lost (server restart mid-turn) — suspect a lost reply.
         self._turn_saw_stream: dict[str, bool] = {}
+        # Did this turn write at least one durable assistant row? (settle
+        # uses it for the lost-turn check; §3.5a flushes per segment.)
+        self._turn_flushed: dict[str, bool] = {}
         self._lost_turn_suspect: set[str] = set()
         # (session_id, ui request id) -> pi dialog method, recorded when
         # the request streams past; the ONLY source for response shaping.
@@ -1012,6 +1015,10 @@ class PiRuntime:
             self._turn_saw_stream[session_id] = True
             self._turn_thinking_start.setdefault(session_id, time.monotonic())
         elif tag == "tool_start":
+            # §3.5(a): close out whatever the model said BEFORE this call
+            # as its own row, so the transcript reads segment → tool →
+            # segment in seq order (FIFO queue preserves event order).
+            self._flush_segment(session_id)
             args = envelope.get("args")
             self.transcript.enqueue(
                 session_id,
@@ -1035,27 +1042,39 @@ class PiRuntime:
             )
         elif tag == "settled":
             saw_stream = self._turn_saw_stream.pop(session_id, False)
-            text = "".join(self._turn_text.pop(session_id, []))
-            thinking = "".join(self._turn_thinking.pop(session_id, []))
-            start = self._turn_thinking_start.pop(session_id, None)
-            if saw_stream and not text and not thinking:
+            flushed = self._turn_flushed.pop(session_id, False)
+            text = self._flush_segment(session_id)
+            if saw_stream and not flushed:
                 # Streamed a reply we never durably wrote — the server
                 # restarted mid-turn and the buffers died with it. Flag for
                 # recovery from pi's session file on the next user message.
                 self._lost_turn_suspect.add(session_id)
-            payload: dict[str, Any] = {"content": text, "thinking": thinking or None}
-            if thinking and start is not None:
-                secs = round(time.monotonic() - start)
-                if secs >= 1:
-                    payload["thinking_secs"] = secs
-            if text or thinking:
-                self.transcript.enqueue(
-                    session_id,
-                    EventKind.ASSISTANT_MESSAGE,
-                    payload,
-                )
             if text.strip():
                 self._schedule_autoname(session_id, "assistant", text)
+
+    def _flush_segment(self, session_id: str) -> str:
+        """Persist the turn's accumulated text/thinking as ONE assistant row.
+
+        Called at each tool-call boundary and at settle (§3.5a), so a
+        multi-tool turn lands as ``assistant_message`` (segment 1),
+        ``tool_call``, ``tool_result``, ``assistant_message`` (segment 2), …
+        in seq order instead of one blob at the end. Thinking belongs to
+        the segment that follows it (pi messages are
+        thinking → text → toolcalls). Returns the flushed text.
+        """
+        text = "".join(self._turn_text.pop(session_id, []))
+        thinking = "".join(self._turn_thinking.pop(session_id, []))
+        start = self._turn_thinking_start.pop(session_id, None)
+        if not text and not thinking:
+            return ""
+        payload: dict[str, Any] = {"content": text, "thinking": thinking or None}
+        if thinking and start is not None:
+            secs = round(time.monotonic() - start)
+            if secs >= 1:
+                payload["thinking_secs"] = secs
+        self.transcript.enqueue(session_id, EventKind.ASSISTANT_MESSAGE, payload)
+        self._turn_flushed[session_id] = True
+        return text
 
     async def _recover_lost_turn(self, session_id: str) -> None:
         """Recover an assistant reply lost to a server restart mid-turn.
