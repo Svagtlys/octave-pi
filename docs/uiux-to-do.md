@@ -187,21 +187,23 @@
       strokes persist as first-class ledger annotations (not flattened
       pixels) and flow back into the model's context as image + annotation
       set.
-- [ ] **3.5 Turn structure: stop merging a turn into one blob** (Momo
+- **3.5 Turn structure: stop merging a turn into one blob** (Momo
       2026-12-30). Today `persist.py` writes ALL of an agent turn's text
       as ONE `assistant_message` at `agent_settled`, and the tool calls in
       between render as small collapsed pills — so a multi-tool turn reads
-      as one long run-on monologue ("Checking X: ok got X, checking y: …
-      final answer", segments joined with no break). Two halves: (a)
-      **data** — persist each assistant text segment as its own row,
-      interleaved with `tool_call`/`tool_result` rows in seq order; old
-      sessions keep their single blob, so the renderer must handle both
-      shapes. (b) **UI** — render a turn as an ordered block sequence:
-      segment → visible tool card (name + status badge, expandable
-      args/output) → next segment → … → final segment, so the model's work
-      is legible instead of hidden in a wall of text. Supersedes/absorbs
-      10.6 (unpaired rows) and 3.2 (status badges); depends on 10.5 (events
-      exposed with pairing fields).
+      as one long run-on monologue. Two halves:
+  - **a. data — MOVED 2026-12-31** → TODO.md "Backend follow-ups" (branch
+    `docs/backend-items-out-of-uiux`): persist each assistant text segment
+    as its own row, interleaved with `tool_call`/`tool_result` rows in seq
+    order; old sessions keep their single blob so the renderer must handle
+    both shapes. Split agreed via handoff note to the UI session (sent
+    2026-12-31): UI keeps (b), backend takes (a) + §10.5 events.
+  - [ ] **b. UI** — render a turn as an ordered block sequence: segment →
+    visible tool card (name + status badge, expandable args/output) → next
+    segment → … → final segment, so the model's work is legible instead of
+    hidden in a wall of text; must handle both data shapes (old blob vs new
+    segmented rows). Supersedes/absorbs 10.6 (unpaired rows) and 3.2 (status
+    badges); depends on 10.5 (events exposed with pairing fields).
 
 ## 4. Voice I/O (TODO §Voice, roadmap #11)
 
@@ -262,8 +264,10 @@
 
 ## 9. Dark-mode follow-ups (TODO §Voice/Dark mode)
 
-- [ ] **9.1** Persist theme on the **user row** (like voice prefs) so it
-      follows the account across devices, not just localStorage.
+- **9.1** Persist theme on the **user row** (like voice prefs) so it follows
+      the account across devices — tracked in TODO.md "Dark mode" section
+      ("Persist the mode on the user row"); no separate UI work beyond the
+      existing Settings Appearance card. Pointer kept here 2026-12-31.
 - [ ] **9.2** Verify ledger thumbnails + PDF frames don't double-flip under
       `[data-theme=dark]`; add `--color-ribbon-*` tokens and tokenize
       `RibbonRail` module CSS (only remaining hex literals).
@@ -282,8 +286,13 @@ These were open `area:ui` issues; the checklist line is now the tracker.
 - [ ] **10.4 Per-session context viewer** (was #53) — what is injected into a
       running session (agent definition, persona, context items), viewable
       from the page or Appendix.
-- [ ] **10.5 Expose `tool_call`/`tool_result` events in the transcript API**
-      (was #158) — dependency of §3.2 status badges.
+- **10.5 Expose `tool_call`/`tool_result` events in the transcript API**
+      (was #158) — **MOVED 2026-12-31** → TODO.md "Backend follow-ups"
+      (branch `docs/backend-items-out-of-uiux`). Dependency of §3.2 status
+      badges + §3.5 renderer.
+- [ ] **10.5 UI half** — once events are exposed: transcript/ledger renders
+      tool cards from them (name + status badge, expandable args/output,
+      pairing-aware); no nameless 'tool' error cards (see 10.6).
 - [ ] **10.6 Bug: unpaired tool-call rows render nameless 'tool' error
       cards** (was #195).
 
@@ -308,18 +317,12 @@ Closed as superseded (no checklist line needed):
 
 ## 12. Queued from the phone (2026-12-29)
 
-- [ ] **12.1 Lemonade slot stats** — show live Lemonade slot status via a new
-      Octave endpoint `GET /api/lemonade/slots` (proxy to Lemonade's own
-      `GET /v1/slots`, thought:13305; `{id, id_task, is_processing, n_ctx,
-      n_prompt_tokens*, next_token[0].{n_decoded,n_remain}, params.*}` — no
-      model name in the JSON; per-task telemetry only via docker logs).
-      Candidate surface: the This-page state card (state / runs on / last
-      activity). Second half: figure out which slot serves which session —
-      `id_task` is the join key (check what pi_bridge passes as task id;
-      slot selection is LCP-similarity, so shared-context sessions stick to a
-      slot). Phase 1 = per-slot table; phase 2 = session→slot mapping +
-      highlight. Note: Octave's existing `recall/lemonade.py` is the
-      embeddings service only — no slots endpoint exists yet.
+- [x] **12.1 Lemonade slot stats** — shipped on develop: `routes/lemonade.py`
+      `GET /slots` proxy (e744400), live slot stats in the This-page card
+      (043cff5, 5ed0702 this-page-only), exact session→slot via
+      `x_lemonade_context` + `/api/llm` proxy join table (b47fdf8) — phase-2
+      attribution done, heuristic retired. ⚠ open: `fix/llm-proxy-import`
+      (import regression). Logged done 2026-12-31 by backend session.
 - [ ] **12.2 Ctrl/Cmd+click nav items → new tab** — SpineNav / ToC links are
       SPA navigations; a Ctrl/⌘-click should open that route in a new browser
       tab like a real link (intercept only when the modifier is held).
@@ -327,9 +330,11 @@ Closed as superseded (no checklist line needed):
       should track the active notebook/page (e.g. “Page · Notebook — Octave")
       so multiple tabs and history are distinguishable. Pairs with 12.5.
 - [ ] **12.4 Notebooks: allow deleting** — pages have soft-delete + undo
-      (1.1); notebooks have no delete path. Same pattern: soft-delete +
-      restore, owner-only, check contained pages/shelves first, live-session
-      guard consistent with page delete.
+      (1.1); notebooks have no delete path. UI affordance mirrors §1.1: ToC /
+      notebook-row 🗑 + "Delete notebook?" confirm + undo snackbar. Backend
+      half (soft-delete + restore, owner-only, contained pages/shelves check,
+      live-session guard) **MOVED 2026-12-31** → TODO.md "Backend follow-ups"
+      (branch `docs/backend-items-out-of-uiux`) — one unit with this UI line.
 - [ ] **12.5 Agent done / paused indicators** — when a session's agent
       finishes a turn, pauses, or is waiting on something: an audio cue
       (subtle chime, user-toggleable), a browser-tab indicator (title badge,
