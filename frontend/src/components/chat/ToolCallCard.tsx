@@ -2,7 +2,7 @@ import { Badge } from '../ui';
 import { parseTabular } from '../../lib/chat/toolOutput';
 import styles from './ToolCallCard.module.css';
 
-export type ToolCallStatus = 'calling' | 'done' | 'error';
+export type ToolCallStatus = 'calling' | 'done' | 'error' | 'no_result';
 
 export interface ToolCallCardProps {
   name: string;
@@ -18,12 +18,15 @@ const STATUS_LABEL: Record<ToolCallStatus, string> = {
   calling: 'calling tool',
   done: 'done',
   error: 'error',
+  no_result: 'no result',
 };
 
 const STATUS_TONE = {
   calling: 'accent',
   done: 'ok',
   error: 'err',
+  // §10.6: a call whose result never landed is incomplete, not failed.
+  no_result: 'neutral',
 } as const;
 
 /**

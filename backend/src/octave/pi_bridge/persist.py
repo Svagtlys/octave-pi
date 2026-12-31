@@ -9,7 +9,10 @@ transcript API reads). Persistence mirrors what the user actually saw:
 - ``tool_call``         at ``tool_execution_start``
 - ``tool_result``       at ``tool_execution_end`` (previewed output — same
                         bytes the UI got; the pi JSONL keeps the full one)
-- ``assistant_message`` at ``agent_settled`` (accumulated text + thinking)
+- ``assistant_message`` per text segment (§3.5a): flushed at every
+                        tool-call boundary and again at ``agent_settled``,
+                        so a multi-tool turn reads segment → tool →
+                        segment in seq order
 
 Per-session FIFO workers: seq order is preserved within a session, the
 event pump never blocks on the DB, and a write failure logs and moves on

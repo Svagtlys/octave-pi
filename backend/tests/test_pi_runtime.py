@@ -534,8 +534,12 @@ async def _seed_session(factory) -> None:
 
 
 async def test_stream_persists_tools_and_assistant(make_runtime, tmp_path) -> None:
-    """The events table must contain what the user saw: tool rows in
-    stream order, then one assistant row with accumulated text+thinking."""
+    """The events table must contain what the user saw, in stream order.
+
+    §3.5a: each assistant text segment is its own row — flushed at the
+    tool-call boundary that follows it and again at settle — so a
+    multi-tool turn reads segment → tool → segment, not one blob.
+    """
     from sqlalchemy import select
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
@@ -562,6 +566,11 @@ async def test_stream_persists_tools_and_assistant(make_runtime, tmp_path) -> No
     rt._on_event("s1", {"type": "tool_execution_end", "toolCallId": "c1",
                         "toolName": "read", "isError": False,
                         "result": {"content": [{"type": "text", "text": "body"}]}})
+    rt._on_event("s1", {"type": "tool_execution_start",
+                        "toolCallId": "c2", "toolName": "bash", "args": {"cmd": "ls"}})
+    rt._on_event("s1", {"type": "tool_execution_end", "toolCallId": "c2",
+                        "toolName": "bash", "isError": False,
+                        "result": {"content": [{"type": "text", "text": "ok"}]}})
     rt._on_event("s1", {"type": "message_update",
                         "assistantMessageEvent": {"type": "text_delta", "delta": "world"}})
     rt._on_event("s1", {"type": "agent_settled"})
@@ -570,11 +579,58 @@ async def test_stream_persists_tools_and_assistant(make_runtime, tmp_path) -> No
     async with factory() as db:
         rows = (await db.execute(select(Event.kind, Event.payload).order_by(Event.seq))).all()
     kinds = [r.kind for r in rows]
-    assert kinds == ["tool_call", "tool_result", "assistant_message"]
-    assert rows[0].payload["arguments"] == '{"path": "a"}'
-    assert rows[1].payload["content"] == "body"
-    assert rows[2].payload["content"] == "Hello world"
-    assert rows[2].payload["thinking"] == "hmm "
+    assert kinds == [
+        "assistant_message",  # segment 1 (carries the pre-tool thinking)
+        "tool_call",
+        "tool_result",
+        "tool_call",          # back-to-back calls: no phantom row between
+        "tool_result",
+        "assistant_message",  # final segment
+    ]
+    assert rows[0].payload["content"] == "Hello "
+    assert rows[0].payload["thinking"] == "hmm "
+    assert rows[1].payload["arguments"] == '{"path": "a"}'
+    assert rows[2].payload["content"] == "body"
+    assert rows[3].payload["call_id"] == "c2"
+    assert rows[4].payload["content"] == "ok"
+    assert rows[5].payload["content"] == "world"
+    assert not rows[5].payload.get("thinking")
+
+
+async def test_turn_starting_with_tool_writes_no_empty_row(make_runtime, tmp_path) -> None:
+    """§3.5a edge: a turn that starts with a tool call has no leading text —
+    the boundary flush must be a no-op, not an empty assistant row."""
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from octave.db._bootstrap import create_sqlite_engine
+    from octave.db.models import Base, Event
+    from octave.pi_bridge.persist import TranscriptWriter
+
+    engine = create_sqlite_engine(f"sqlite:///{tmp_path / 't3.db'}")
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    await _seed_session(factory)
+    rt = make_runtime()
+    rt._session_factory = factory
+    rt.transcript = TranscriptWriter(factory)
+
+    rt._on_event("s1", {"type": "tool_execution_start",
+                        "toolCallId": "c1", "toolName": "read", "args": {"path": "a"}})
+    rt._on_event("s1", {"type": "tool_execution_end", "toolCallId": "c1",
+                        "toolName": "read", "isError": False,
+                        "result": {"content": [{"type": "text", "text": "body"}]}})
+    rt._on_event("s1", {"type": "message_update",
+                        "assistantMessageEvent": {"type": "text_delta", "delta": "done"}})
+    rt._on_event("s1", {"type": "agent_settled"})
+    await rt.transcript.flush("s1")
+
+    async with factory() as db:
+        rows = (await db.execute(select(Event.kind, Event.payload).order_by(Event.seq))).all()
+    assert [r.kind for r in rows] == ["tool_call", "tool_result", "assistant_message"]
+    assert rows[2].payload["content"] == "done"
 
 
 async def test_record_user_message_persists_and_survives_unknown_user(make_runtime, tmp_path) -> None:

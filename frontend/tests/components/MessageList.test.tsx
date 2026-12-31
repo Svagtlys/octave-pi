@@ -191,29 +191,37 @@ describe('MessageList', () => {
     expect(screen.queryByText('Thinking')).toBeNull();
   });
 
-  it('pairs tool_call + tool_result into ONE tiny pill, no body or args', () => {
-    render(<MessageList messages={[toolCall(1, 'c1'), toolResult(2, 'c1')]} />);
-    expect(screen.getAllByText(/✓ 2 tools called/)).toHaveLength(1);
-    // the minimal trace keeps args and output OUT of the prose column
-    expect(screen.queryByText('body')).toBeNull();
-    expect(screen.queryByText('{"path":"a"}')).toBeNull();
+  // ---- §3.5b tool cards (supersede the 2026-12 heartbeat-pill spec) ----
+
+  it('renders ONE card per paired call: name, done badge, args/output expandable', () => {
+    render(
+      <MessageList messages={[toolCall(1, 'c1'), toolResult(2, 'c1')]}/>,
+    );
+    // one card, not two rows; the name and status are visible…
+    expect(screen.getAllByText('read').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('done')).toBeDefined();
+    // …while args and output stay collapsed until asked for.
+    const args = screen.getByText('Arguments').closest('details');
+    expect(args?.hasAttribute('open')).toBe(false);
+    const output = screen.getByText('Output').closest('details');
+    expect(output?.hasAttribute('open')).toBe(false);
   });
 
-  it('marks a failed tool_result pill', () => {
+  it('marks a failed call with an error badge', () => {
     render(<MessageList messages={[toolCall(1, 'c1'), toolResult(2, 'c1', true)]} />);
-    expect(screen.getByText(/✕ 2 tools called · 1 failed/)).toBeDefined();
+    expect(screen.getByText('error')).toBeDefined();
   });
 
-  it('marks an unpaired tool_call pill as no result', () => {
+  it('marks an unpaired call as "no result", not an error (§10.6)', () => {
     render(<MessageList messages={[toolCall(1, 'c1')]} />);
-    // an unpaired call counts as a failure in the group summary
-    expect(screen.getByText(/✕ 1 tool called · 1 failed/)).toBeDefined();
+    expect(screen.getByText('no result')).toBeDefined();
+    expect(screen.queryByText('error')).toBeNull();
   });
 
-  it('opens the ledger when a tool pill is clicked', () => {
+  it('opens the ledger from the tool card', () => {
     const open = vi.fn();
     render(<MessageList messages={[toolResult(2, 'c1')]} onOpenLedger={open} />);
-    screen.getByText(/✓ tool “read” called/).click();
+    screen.getByText(/open in ledger/).click();
     expect(open).toHaveBeenCalled();
   });
 });

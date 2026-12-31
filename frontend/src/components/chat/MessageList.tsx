@@ -5,6 +5,7 @@ import type { LedgerAttachment, TranscriptMessage } from '../../lib/api/sessions
 import { fileUrl } from '../../lib/api/files';
 import { Badge } from '../ui';
 import FileLightbox from './FileLightbox';
+import { ToolCallCard } from './ToolCallCard';
 import styles from './MessageList.module.css';
 
 /* Outline action icons (currentColor stroke — read-aloud is an outline,
@@ -211,85 +212,63 @@ export function MessageList({ messages, onPin, targetSeq, onOpenLedger, streamin
     );
   }
 
-  // Pair tool rows by call_id (issue #113) and collapse each consecutive
-  // run of tool rows into ONE heartbeat line in the transcript ("✓ N tools
-  // called") — the details live in the context dock's ledger, not the
-  // prose (user, 2026-12-26: no individual tool cards in the chat).
+  // §3.5b: render the turn in stream order — segment → tool card →
+  // segment (rows already interleaved by the backend, §3.5a). Pair each
+  // call with its result by call_id for status + output; old-shape
+  // sessions (one blob + adjacent tools) render identically because
+  // ordering comes from `seq`, not from grouping heuristics.
   const sorted = sortBySeq(messages);
-  const callByCallId = new Map<string, TranscriptMessage>();
-  const pairedCallSeqs = new Set<number>();
-  for (const message of sorted) {
-    if (message.kind === 'tool_call' && message.call_id) {
-      callByCallId.set(message.call_id, message);
-    }
-  }
+  const resultByCallId = new Map<string, TranscriptMessage>();
   for (const message of sorted) {
     if (message.kind === 'tool_result' && message.call_id) {
-      const call = callByCallId.get(message.call_id);
-      if (call) pairedCallSeqs.add(call.seq);
+      resultByCallId.set(message.call_id, message);
     }
   }
 
   type RenderItem =
     | { type: 'message'; message: TranscriptMessage }
-    | { type: 'toolGroup'; key: string; calls: number; failed: number; name: string };
+    | { type: 'toolCard'; key: string; call: TranscriptMessage; result: TranscriptMessage | null };
   const items: RenderItem[] = [];
-  let group: TranscriptMessage[] = [];
-  const flushGroup = () => {
-    if (group.length === 0) return;
-    const callIds = new Set<string>();
-    let failed = 0;
-    let name = 'tool';
-    for (const m of group) {
-      if (m.call_id) callIds.add(m.call_id);
-      const isFail =
-        (m.kind === 'tool_result' && m.is_error) ||
-        (m.kind === 'tool_call' && !pairedCallSeqs.has(m.seq));
-      if (isFail) failed += 1;
-      const n = m.tool ?? m.exposed_tool;
-      if (n && name === 'tool') name = n;
-    }
-    items.push({
-      type: 'toolGroup',
-      key: `tools-${group[0].seq}`,
-      calls: Math.max(callIds.size, group.length),
-      failed,
-      name,
-    });
-    group = [];
-  };
+  const consumedResults = new Set<number>(); // results folded into their call card
   for (const message of sorted) {
-    if (message.kind === 'tool_call' || message.kind === 'tool_result') {
-      group.push(message);
+    if (message.kind === 'tool_call') {
+      const result = message.call_id ? (resultByCallId.get(message.call_id) ?? null) : null;
+      if (result) consumedResults.add(result.seq);
+      items.push({ type: 'toolCard', key: `tool-${message.seq}`, call: message, result });
+    } else if (message.kind === 'tool_result') {
+      if (consumedResults.has(message.seq)) continue;
+      // Orphan result (its call row never reached the transcript): show it
+      // as a card rather than dropping it from the record.
+      items.push({ type: 'toolCard', key: `tool-${message.seq}`, call: message, result: null });
     } else {
-      flushGroup();
       items.push({ type: 'message', message });
     }
   }
-  flushGroup();
 
   return (
     <ol className={styles.list} aria-label="Chat messages">
       {items.map((item) => {
-        if (item.type === 'toolGroup') {
-          const label =
-            item.failed > 0
-              ? `✕ ${item.calls} tool${item.calls === 1 ? '' : 's'} called · ${item.failed} failed`
-              : item.calls === 1
-                ? `✓ tool “${item.name}” called`
-                : `✓ ${item.calls} tools called`;
+        if (item.type === 'toolCard') {
+          const call = item.call;
+          const result = item.result;
           return (
             <li key={item.key} className={styles.toolRow}>
-              <button
-                type="button"
-                className={[styles.toolPill, item.failed > 0 ? styles.toolPillErr : '']
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={onOpenLedger}
-                title="Tool details — open the page context ledger"
-              >
-                {label}
-              </button>
+              <ToolCallCard
+                name={call.tool ?? call.exposed_tool ?? 'tool'}
+                server={call.server_id ?? undefined}
+                status={result ? (result.is_error ? 'error' : 'done') : 'no_result'}
+                arguments={call.arguments ?? ''}
+                output={(result?.content ?? call.content) || undefined}
+              />
+              {onOpenLedger && (
+                <button
+                  type="button"
+                  className={styles.actBtn}
+                  onClick={onOpenLedger}
+                >
+                  open in ledger →
+                </button>
+              )}
             </li>
           );
         }
