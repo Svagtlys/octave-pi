@@ -137,6 +137,49 @@ see tools their tags allow. Build on pi's native surface (§0), not a proxy.
       agent + skill + tool-policy + artifact tools); keep `/recall` as a
       thin alias one release for the bridge's current code.
 
+## 8. Model discovery & tagging (direction 2027-01-01)
+
+Goal: the agent can **see the models Octave runs** and **add capability
+tags to them** — the same registry/assignment substrate as Settings →
+Model tags (`ModelTagStore`, spec #14/#189), exposed over the recall
+channel like §2's agent tools. `list_model_tags` already exists (reads
+the registry); what's missing is the model side.
+
+- [ ] **8.1 `list_models`** — read side, any authenticated user (same
+      posture as `list_model_tags`): the model ids Octave can run — the
+      engine catalog for the saved config row (`GET {base_url}/models`,
+      the `_engine_raw_models` pattern, best-effort, TLS-verify-off
+      stance unchanged) — each with its assigned tags from the
+      `model_tags` map, plus the tag registry, `config_saved`, and the
+      saved default model. Read-only: **no capability probe** (that
+      stays a Settings write-path, spec #189 §3). Engine unreachable →
+      still list the tagged models from the stored map, with a sentence
+      saying the live catalog was unreachable (recall posture: errors
+      are sentences, not exceptions).
+- [ ] **8.2 `add_model_tags(model, tags)`** — owner-gated: union the
+      tags onto one model's existing set (additive, deliberately unlike
+      the REST `PUT /tags/assignments/{model_id}` full-replacement — an
+      agent that didn't list first shouldn't clobber tags it can't see).
+      Rejects undefined tag names with the valid list in the error
+      (REST 422 parity); no saved config row → clear sentence, never
+      auto-creates (spec #14 §2). Model ids are declarative — an id not
+      in the live catalog is legal (spec #14 posture in `model_tags.py`).
+- [ ] **8.3 `remove_model_tags(model, tags)`** — owner-gated: subtract
+      the tags from one model's set (empty remainder clears the entry,
+      `assign_tags([])` semantics). Removing an unassigned tag or an
+      unknown model is an idempotent no-op sentence; undefined tag *names*
+      still rejected with the valid list (consistent with 8.2). Tag-*def*
+      creation stays Settings-only.
+- Bridge parity (the §0 lesson): declare all three tools in
+  `octave-recall-bridge.js` TOOLS and add them to the
+  `/api/devices/recall` dispatch (or ride §7.1's generalized
+  dispatcher if that lands first).
+- Acceptance: `list_models` ids match `GET /settings/inference/models`
+  (engine up) and degrade cleanly (engine down); a tag added via
+  `add_model_tags` is visible in the next `list_models` and in the
+  Settings assignments map; undefined tag rejected with the valid list;
+  non-owner blocked on 8.2; gate + fresh-context review.
+
 ## Related agent-side work (tracked in master TODO.md / uiux, not duplicated here)
 
 - **TODO.md §H** — photo metadata for agents: EXIF extraction on attach +
@@ -152,4 +195,6 @@ see tools their tags allow. Build on pi's native surface (§0), not a proxy.
 2 → 3 → 4 → 5 → 6, with 7.1 folded into whichever branch first adds a second
 device-channel tool family. §1 is independent (waits on the C2 runner
 settle machinery) and can slot in whenever. §4 splits into sub-branches per
-checkbox (store, render, enforce, tools) — it's the biggest piece.
+checkbox (store, render, enforce, tools) — it's the biggest piece. §8 is
+small and self-contained (two recall-channel tools over existing store code)
+— it can slot in right after §2-style patterns are familiar, i.e. any time.
